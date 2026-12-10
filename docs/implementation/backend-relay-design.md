@@ -60,7 +60,9 @@ content: the allowlist, each member's APNs device token (if implementing
 push-triggered wake), and normal operational logs (connection counts,
 error rates) — scrub message `payload` contents from any logging; log
 envelope `type`/`timestamp`/sender metadata only, never payload content,
-and never the relay token or Apple `sub`.
+and never the relay token or Apple `sub`. See `observability-design.md`
+for how this exact rule is expressed through OpenTelemetry once that's
+the actual instrumentation mechanism, rather than an ad hoc logging habit.
 
 ## Relay message handling
 On any envelope (see sync-protocol-design.md for the `{ type, payload,

@@ -1,0 +1,131 @@
+# Acceptance Testing Design — Proving the App and API Work Together
+
+> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`peer-to-peer-sync.feature`](../features/peer-to-peer-sync.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature), [`member-identification.feature`](../features/member-identification.feature) — this is the outer loop that proves all of them together, against a real deployment, not the unit-level proof inner `strict-tdd` increments already give each piece.
+
+## The one real wrinkle: Apple Sign-In can't be driven like a normal dependency
+Every other external dependency in this design (the relay, the auth API)
+is something this project owns and deploys, so the usual rule — "use the
+real thing, or an external deployed fake that speaks the same protocol" —
+applies cleanly. Apple's Sign-in-with-Apple UI doesn't fit that pattern:
+it's rendered by the OS itself, talks to Apple's own servers, has no test
+tenancy, and can't be pointed at a fake identity provider. That's a real
+constraint this design has to resolve honestly rather than paper over.
+
+**Decision**: accept a narrowly-scoped, dev-only test-auth path so the
+full UI flow — including the login screen — can still be automated,
+rather than skipping login automation entirely. This is a deliberate,
+acknowledged exception to "the tested build is byte-for-byte what ships,"
+justified specifically because Apple's native auth UI is fundamentally
+unautomatable, not because it's convenient. The scoping below exists to
+keep that exception as narrow as the problem it solves.
+
+## Two layers of automated end-to-end verification
+
+### Layer 1 — multi-peer sync integration suite (XCTest, no UI driving)
+An XCTest target that instantiates multiple in-process "virtual peers" —
+each one the real `Domain`/`Sync` Swift code (`ios-app-design.md`,
+`sync-protocol-design.md`), the same code the real UI calls, just driven
+directly rather than through SwiftUI taps. Each peer authenticates (see
+"Test identities" below) and connects to the **real deployed `dev`**
+relay and auth API over the real network. A test publishes a change from
+one peer and asserts the others converge to it, exercising the actual
+wire protocol, the actual merge rule, and the actual relay fan-out — the
+highest-risk logic in this whole project, proven against the real
+backend, not a stand-in.
+
+This intentionally skips the SwiftUI view layer. That's a deliberate,
+narrow substitution of the *driving mechanism* (not a code-level double of
+any dependency — the network, the relay, the auth API are all real) and
+is justified because the view layer's job here is thin, low-risk glue; the
+protocol/merge logic underneath it is where real bugs would hide, and
+this layer proves exactly that, fast and reliably.
+
+### Layer 2 — full UI acceptance suite (XCUITest)
+Launches the real app binary in multiple iOS Simulators and drives real
+taps: sign in, see the shared list, add/complete a todo, see it appear on
+the other simulator. This is "run what ships" in the fullest sense
+*except* for the login step, which uses the test-auth path below instead
+of Apple's real servers.
+
+## The test-auth bypass — scoped tightly, documented loudly
+- **One additional endpoint on the auth API** (`backend-relay-design.md`),
+  shipped in the **same container image** as production (no separate
+  build/artifact — "build once, promote the same artifact" still holds).
+  It is reachable only when an `ALLOW_TEST_AUTH` environment variable is
+  set; absent that variable, the route doesn't respond. It accepts a
+  pre-shared test secret plus a target test-identity id, skips Apple
+  verification entirely, and issues a normal relay token for that test
+  identity.
+- **`ALLOW_TEST_AUTH` is set only on the `dev` Pulumi stack, never
+  `prod`.** Recommend this be a **hard guard in the Pulumi program
+  itself** — code that refuses to wire that environment variable into any
+  stack whose name isn't literally `dev` — rather than relying on
+  discipline alone to never set it in production. This is the same
+  "discipline vs. technical enforcement" tradeoff the human chose
+  discipline-only for on branch protection; here, given how central
+  "only approved people ever get in" is to this app's entire point
+  (`auth-design.md`), a cheap, codified guard is worth having. Treat a
+  misconfigured `ALLOW_TEST_AUTH` as the single worst possible bug this
+  project could ship, and design the guard accordingly.
+- **One narrowly-scoped addition to the iOS app**, compiled in only under
+  a dedicated build configuration used for UI testing (e.g.
+  `#if UITEST_BUILD`) — an alternate login path that calls the test-auth
+  endpoint instead of `ASAuthorizationController`. This is the one piece
+  of the app that genuinely isn't byte-for-byte the Release build; the
+  Release/App Store configuration never compiles this path in at all.
+- **The test secret** is stored in Key Vault (dev stack only) and rotated
+  like any other credential — never hardcoded in the app or the test
+  suite's source.
+
+## Test identities, and why there's nothing to clean up server-side
+Each CI run derives its own test identity (e.g. a run-id-based test `sub`
+and a dedicated test `familyId`), rather than reusing one fixed test
+account — this is the acceptance-testing principle of giving test data an
+explicit, unique identity so concurrent or repeated runs can't collide,
+applied here as "give the relay room its own identity per run," the same
+idea `.craft-code.yml`'s `acceptance_env.project_name` field exists for.
+
+Notably, there is **no server-side state to reset between runs at all** —
+a direct, pleasant consequence of the relay's own no-persistence design
+(`sync-protocol-design.md`): there's simply nothing stored to clean up.
+The only state that can leak between runs is **local** (each simulator's
+on-device store), handled the ordinary way — erase simulator content
+before each run.
+
+## Environment: the persistent `dev` stack
+Acceptance tests run against the `dev` Pulumi stack already planned
+(`infrastructure-design.md`'s "Environments" section) rather than standing
+up and tearing down fresh infrastructure per run — cheaper and faster,
+consistent with the always-free-tier/low-ops bias already established, and
+safe specifically *because* per-run namespacing (above) means runs don't
+need an isolated environment to avoid colliding with each other.
+
+## Diagnosability — capture by default, not on retry
+Per-run, centralized in the test harness/fixture (never per-test opt-in):
+- **Application logs** from the auth API and whatever the relay exposes
+  (Azure Web PubSub's own diagnostic logs — see `observability-design.md`)
+  at debug-equivalent verbosity for the run.
+- **The UI record** for Layer 2: Xcode's test result bundle attachments —
+  screenshot on failure, and a session recording if the harness supports
+  it — turned on for the run, not behind a retry flag.
+- **The failing interaction**: the actual WebSocket frames exchanged
+  during the run, logged with secrets/tokens redacted.
+- **Run identity**: commit SHA, app build number, backend image tag,
+  iOS/Xcode/Simulator versions.
+
+Uploaded as CI artifacts on failure with `if: always()` (so a timed-out or
+cancelled run still leaves evidence), named per job/attempt so a re-run
+never overwrites the run being investigated, retained long enough to
+actually be read. A change that makes a failing run *less* legible is a
+regression in its own right, not a tidy-up.
+
+## CI wiring
+A third CI workflow, alongside verification CI and infra-deploy CI
+(`implementation-guidance.md`): **acceptance CI**, on `macos-latest`
+(needs the simulators), required on every PR touching app or backend code.
+Routed through the same single-entrypoint philosophy as everything else
+here — `scripts/verify.sh acceptance` runs both layers, and
+`.craft-code.yml`'s `commands.acceptance` points at it, kept distinct from
+`commands.test` (the fast inner-loop suite) since this is deliberately the
+slower, outer-loop suite per `craft-code`'s own test/acceptance
+distinction.

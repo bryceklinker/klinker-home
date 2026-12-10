@@ -52,6 +52,15 @@ something executed in this session):
    `{ type, payload, timestamp }` envelope for every message.
 6. **Logout wipe** end-to-end, including disconnecting the live relay
    connection.
+7. **Acceptance testing** (acceptance-testing-design.md): the multi-peer
+   sync harness and the full UI suite, including the scoped dev-only
+   test-auth bypass — this is the point where enough of the app and
+   backend exist for "do they actually work together" to be answerable.
+8. **Observability** (observability-design.md): OpenTelemetry
+   instrumentation on the auth API and relay client code, exported to
+   Azure Monitor, plus enabling Azure Web PubSub's own diagnostic settings
+   — reasonable to do alongside step 2/3 rather than strictly last, since
+   it's cheap to add while the backend is first being built.
 
 ## Testing strategy
 The highest-value tests are the ones that need no device, simulator, or
@@ -129,6 +138,16 @@ the script itself.
   whether the always-free grant is per-resource (so `dev` and `prod` can
   each get their own free instance, infrastructure-design.md's
   "Environments" section) or scoped some other way.
+- **OTel SDK compatibility** — Bun's auto-instrumentation compatibility
+  and opentelemetry-swift's current feature coverage both need confirming
+  at implementation time; see observability-design.md's "SDK maturity"
+  section for the fallback (explicit manual spans/metrics) if either
+  proves incomplete.
+- **The `ALLOW_TEST_AUTH` Pulumi guard** (acceptance-testing-design.md) —
+  recommended as a hard-coded check in the Pulumi program itself (refuse
+  to wire the enabling env var into any stack not literally named `dev`),
+  not yet confirmed as implemented; treat this as a near-non-negotiable
+  given what it protects.
 - **SwiftData vs Core Data** for local persistence — either satisfies
   ios-app-design.md; SwiftData is the modern default absent a reason to
   prefer Core Data.

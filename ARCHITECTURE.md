@@ -53,6 +53,15 @@ keeps each doc focused and lets one change without rewriting the other.
   → [`docs/features/sign-in-and-access-control.feature`](docs/features/sign-in-and-access-control.feature)
   → [`docs/implementation/ios-app-design.md`](docs/implementation/ios-app-design.md)
 
+## Verification and observability
+- **End-to-end**: proving the app and API work together, including the
+  one real wrinkle (Apple Sign-In can't be automated like a normal
+  dependency) and how that's resolved.
+  → [`docs/implementation/acceptance-testing-design.md`](docs/implementation/acceptance-testing-design.md)
+- **Telemetry**: OpenTelemetry, exported to Azure Monitor, right-sized for
+  family scale rather than enterprise-scale observability.
+  → [`docs/implementation/observability-design.md`](docs/implementation/observability-design.md)
+
 ## Handoff / Implementation
 All build order, prerequisites, testing strategy, and open questions live
 in

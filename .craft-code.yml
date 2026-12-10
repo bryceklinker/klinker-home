@@ -1,7 +1,7 @@
 # Conventions for the craft-code plugin's skills (code-style, strict-tdd,
-# dev-workflow, verification, etc.) to read instead of guessing. See
-# docs/implementation/development-guidelines.md for the human-readable
-# rationale this file's rules are drawn from.
+# dev-workflow, verification, acceptance-testing, etc.) to read instead of
+# guessing. See docs/implementation/development-guidelines.md for the
+# human-readable rationale this file's rules are drawn from.
 #
 # This repo is pre-implementation (see
 # docs/implementation/implementation-guidance.md): no Xcode project, no
@@ -41,13 +41,27 @@ paths:
 # graceful-degradation rule when a toolchain is missing locally).
 # commands:
 #   build:        scripts/verify.sh build
-#   test:         scripts/verify.sh test
+#   test:         scripts/verify.sh test          # fast inner-loop unit suite, both stacks
+#   acceptance:   scripts/verify.sh acceptance     # slow outer-loop suite -- see
+#                                                   #   docs/implementation/acceptance-testing-design.md
 #   lint:         scripts/verify.sh lint
 #   format_check: scripts/verify.sh format-check
 #
+# See docs/implementation/acceptance-testing-design.md for the full design
+# this maps to: a persistent dev Azure stack (no fresh environment stood
+# up per run), per-run test identities instead of server-side cleanup
+# (the relay has no persisted state to clean up), and a dev-only
+# test-auth bypass for automating the Sign-in-with-Apple screen.
 # acceptance_env:
-#   # This app's "acceptance environment" is unusual: there's no database
-#   # to stand up (see docs/implementation/backend-relay-design.md -- the
-#   # backend never persists family content). The real question here is
-#   # how to exercise two simulated devices against a real relay instance.
-#   # Define this once the relay actually exists.
+#   project_name: family-sync-dev        # the persistent dev Pulumi stack, not a per-run environment
+#   base_url:     # the dev stack's auth API / relay endpoints, once deployed
+#   # no database -- the backend never persists family content
+#   # (docs/implementation/backend-relay-design.md)
+#
+# diagnostics:
+#   artifacts_dir: artifacts/acceptance
+#   ui_screenshot: only-on-failure
+#   # app_logs / ui_trace / ui_video: fill in once the harness exists --
+#   # see acceptance-testing-design.md's "Diagnosability" section for what
+#   # must be captured (auth API + relay logs, the actual WebSocket frames
+#   # exchanged, run identity) regardless of exact tooling chosen.
