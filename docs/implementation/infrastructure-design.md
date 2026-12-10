@@ -27,12 +27,17 @@ sync-protocol-design.md). Concretely, in this design:
 | **Azure Cosmos DB** (optional — APNs device tokens for push-triggered wake, sync-protocol-design.md) | Yes — Cosmos DB's always-free tier (confirm current RU/storage allowance) comfortably covers a handful of small key-value records. | None of substance at this data volume. |
 | **Azure Key Vault** (allowlist secrets manager) | **No** — there is no always-free Key Vault SKU; it's billed per operation at a very low per-10,000-operations rate. | Not a switch-services case — just keep operation volume low (the auth API caches the allowlist in memory for a short TTL per auth-design.md, rather than hitting Key Vault on every request) so the negligible cost stays negligible. |
 | **Azure Storage Account** (Pulumi state backend) | **No** — standard pay-as-you-go blob pricing, no always-free SKU. | Same reasoning as Key Vault: the data volume (Pulumi state files) is tiny, so cost is pennies regardless; accept the small real cost rather than contorting the design to avoid it. |
+| **Log Analytics workspace / Application Insights** (observability-design.md) | Partial — ingestion has a small included-free daily allowance, but this is primarily a usage-based cost, not a free SKU. | Controlled by **retention**, not by avoiding the service: see observability-design.md's "Cost and retention" for the explicit short-retention settings (30 days Analytics / 8 days Basic Logs) this project sets via the workspace's Pulumi-managed `retentionInDays`, plus an Azure Cost Management budget alert as a technical backstop. |
 
-The two "No" rows are the honest exceptions, stated plainly rather than
-glossed over: this design is *heavily influenced* toward always-free
-resources, not restricted to only them — a resource with no free SKU and
-a genuinely negligible cost at this scale (Key Vault, blob storage) is
-still the right choice over a convoluted workaround that avoids it.
+The two strict "No" rows (Key Vault, Storage Account) are honest
+exceptions stated plainly rather than glossed over: this design is
+*heavily influenced* toward always-free resources, not restricted to only
+them — a resource with no free SKU and a genuinely negligible cost at
+this scale is still the right choice over a convoluted workaround that
+avoids it. The Log Analytics row is a different shape of exception: a
+usage-based cost this design actively controls via retention/budget
+rather than tier selection, since there's no "always free" telemetry SKU
+to pick.
 
 ## The backend-storage decision
 Pulumi's own managed service ("Pulumi Cloud") is explicitly **not** used
@@ -77,6 +82,10 @@ each should request):
   `minReplicas: 0`, with its managed identity wired to Key Vault
 - (Optional) Cosmos DB account, always-free tier, if push-wake device
   tokens are implemented
+- Log Analytics workspace, `retentionInDays` set explicitly to the short
+  floor from observability-design.md (never left at the provider's own
+  default), + a separate Basic Logs table for verbose/debug-level data +
+  an Azure Cost Management budget alert on the resource group
 - (The bootstrap Storage Account/container, optionally imported per above)
 
 ## Container image and registry

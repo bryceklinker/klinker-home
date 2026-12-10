@@ -80,7 +80,9 @@ different at this scale: the usual "sample aggressively by default, open
 up during an incident" dance is overkill when total traffic is this
 light — **100% trace/log capture by default is realistic and affordable
 here**, so the lever exists mostly for *log verbosity* (e.g. suppressing
-noisy debug-level detail day to day) rather than for cost-driven sampling.
+noisy debug-level detail day to day) rather than for cost-driven sampling
+— the short retention floor below is this project's actual cost lever,
+not reduced capture.
 
 ## Health signals for deployment
 Out of scope to design in full here (that's `craft-ops:deployment-design`,
@@ -99,12 +101,35 @@ any todo content as the correlation key** — an opaque, purpose-generated id
 only, consistent with the logging rule above.
 
 ## Cost and retention
-A modest retention window (e.g. 30 days) is more than sufficient for
-debugging recent issues at this traffic volume — no reason to accumulate
-indefinitely. Cardinality discipline still applies regardless of scale:
-never use an unbounded label (a raw email, a todo title, a per-message
-value) as a metric dimension — low-cardinality dimensions only (e.g.
-`result: allow|deny`, `stack: dev|prod`).
+**Decision: retention set to the shortest practical floor everywhere, not
+a comfortable-sounding round number.** This project's traffic volume is
+tiny, so the real cost-control lever isn't clever sampling — it's not
+paying to store data for longer than anyone will plausibly need it, and
+having a technical backstop so a misconfiguration can't quietly run up a
+bill nobody notices for months.
+
+| Telemetry | Where it lands | Retention setting | Why |
+|---|---|---|---|
+| Traces, custom metrics, structured logs (everything this project's own OTel instrumentation emits) | The Log Analytics workspace backing Application Insights, **Analytics** table plan | **30 days** — the practical floor for this plan (confirm the exact current minimum on Azure's docs at implementation time; historically it hasn't gone lower than 30). Set explicitly via the workspace's `retentionInDays` Pulumi property — never leave it on whatever the provider's own default is. | 30 days is already within the ingestion-included window for this plan, so there's no cost benefit to going lower even if the platform allowed it — this *is* the floor that matters. |
+| Verbose/debug-level logs (only emitted when the runtime-lever above is turned up during troubleshooting) | A separate **Basic Logs** table | **8 days** (confirm current minimum/offering at implementation time) | Basic Logs exist specifically for high-volume, short-lived troubleshooting data at a lower ingestion cost than Analytics logs — exactly this case. Trade-off, stated plainly: Basic Logs have a more limited query experience than Analytics logs (confirm current KQL/alerting restrictions at implementation time) — acceptable here since this tier is for "what just happened," not long-term analysis. |
+| Azure platform metrics (the built-in CPU/request/connection metrics Container Apps and Web PubSub emit on their own, independent of our instrumentation) | Azure's own platform metrics store | **Not configurable** — fixed at a platform default (roughly 93 days; confirm current value) | A stated, honest exception rather than something papered over: this isn't under this project's control to shorten. It's also not a cost-control problem in practice — platform metrics at this fixed window aren't separately billed the way Log Analytics ingestion/retention is, so leaving it as-is doesn't work against the goal here. |
+
+**A technical backstop, not just a configured number**: set an **Azure Cost
+Management budget/alert** on the resource group (a small threshold, e.g.
+a few dollars a month) so a misconfiguration — someone bumping retention
+back up, leaving verbose logging on permanently, an instrumentation bug
+that floods ingestion — surfaces as a notification, not a surprise bill
+discovered months later. Same reasoning as the `ALLOW_TEST_AUTH` Pulumi
+guard elsewhere (acceptance-testing-design.md): for something that can
+quietly accumulate cost/risk, prefer a cheap automatic check over trusting
+everyone to remember to look.
+
+Cardinality discipline still applies regardless of retention length: never
+use an unbounded label (a raw email, a todo title, a per-message value) as
+a metric dimension — low-cardinality dimensions only (e.g. `result:
+allow|deny`, `stack: dev|prod`). A high-cardinality label defeats a short
+retention window's cost benefit just as surely as a long retention setting
+does, since it's the same ingested-volume problem from a different angle.
 
 ## Ownership
 One owner (the admin) for every SLO and alert at this project's current

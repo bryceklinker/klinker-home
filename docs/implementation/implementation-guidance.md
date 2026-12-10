@@ -148,6 +148,11 @@ the script itself.
   to wire the enabling env var into any stack not literally named `dev`),
   not yet confirmed as implemented; treat this as a near-non-negotiable
   given what it protects.
+- **Exact retention floors/pricing** for Log Analytics Analytics-tier vs.
+  Basic Logs, and the current Azure Cost Management budget-alert setup
+  (observability-design.md's "Cost and retention") — Azure's own minimums
+  and offerings here can shift; confirm current numbers before wiring the
+  Pulumi workspace resource's `retentionInDays`.
 - **SwiftData vs Core Data** for local persistence — either satisfies
   ios-app-design.md; SwiftData is the modern default absent a reason to
   prefer Core Data.
