@@ -4,53 +4,55 @@
 > and implementation guidance only. The orchestration environment used to
 > write these docs is Linux and cannot build or run an iOS app — all actual
 > implementation happens on a separate macOS machine. Nothing here is a
-> build/CI/code deliverable yet; see `docs/implementation-guidance.md` for
-> the handoff checklist.
+> build/CI/code deliverable yet; see
+> [`docs/implementation/implementation-guidance.md`](docs/implementation/implementation-guidance.md)
+> for the handoff checklist.
 
 ## Vision
 A private, family-only iOS app that keeps shared data in sync across every
 family member's iPhone. The first feature is a shared todo list; later
 features reuse the same sync/auth foundation.
 
-## Feature 1: Shared Todo List
-- A recurring set of "normal" todos that resets every week.
-- Ad-hoc todos that any family member can add at any time.
-- All family members see the same list, kept in sync across their phones.
+## Two kinds of docs, deliberately kept separate
+- **`docs/features/*.feature`** — Gherkin, user-perspective only: what the
+  app needs to do, with no implementation detail. Start here to understand
+  intent. See [`docs/features/README.md`](docs/features/README.md).
+- **`docs/implementation/*.md`** — the technical design: data models, wire
+  formats, algorithms, cloud services, infrastructure. Start here to
+  understand how. See
+  [`docs/implementation/README.md`](docs/implementation/README.md).
 
-## Platform & Stack
-- iOS only — no Android target, ever (decision: family is all-iPhone).
-- Native Swift + SwiftUI (not React Native/Flutter): deepest, least-friction
-  access to background processing, Network framework, Keychain, and Sign in
-  with Apple — the primitives this app is built on.
-- Each phone keeps a full local copy of the synced data, persisted on-device.
-- → Full design: [`docs/ios-app-design.md`](docs/ios-app-design.md)
+Each side links to the other (every feature file names which
+implementation docs realize it; every implementation doc names which
+feature(s) it's satisfying) rather than restating the other's content —
+keeps each doc focused and lets one change without rewriting the other.
 
-## Peer-to-Peer Sync Model
-- Phones publish/subscribe to changes via background processing.
-- The cloud component is a **stateless pass-through relay only** — it never
-  persists or stores message content, even briefly (explicit
-  privacy-over-delivery-guarantee choice). Full-state reconciliation on
-  every (re)connect compensates for peers that were offline when a change
-  was published.
-- → Full protocol design: [`docs/sync-protocol-design.md`](docs/sync-protocol-design.md)
-
-## Auth
-- Sign in with Apple only, checked against an admin-controlled allowlist.
-  Anyone not on the allowlist gets zero data, with no explanation.
-- → Full design: [`docs/auth-design.md`](docs/auth-design.md)
-
-## Backend
-- Minimal, low-ops; an intermediary, never a data store for family content.
-- → Component design + Cloudflare vs Azure comparison: [`docs/backend-relay-design.md`](docs/backend-relay-design.md)
-- → Stood up via Pulumi, with state stored in the cloud provider's own storage (no Pulumi Cloud backend): [`docs/infrastructure-design.md`](docs/infrastructure-design.md)
-
-## Logout Behavior
-- Logging out wipes, immediately and completely, on that device: all
-  locally synced todo data, cached credentials/Keychain items, and any
-  relay connection/session state. See `docs/ios-app-design.md`.
+## Platform & key decisions (summary — see the linked docs for the why)
+- **iOS only**, native Swift + SwiftUI — no Android target, ever.
+- **Peer-to-peer sync** over a cloud relay that is a pure pass-through: it
+  never persists message content, even briefly. An explicit
+  privacy-over-delivery-guarantee tradeoff, compensated for by full-state
+  reconciliation on every reconnect.
+  → [`docs/features/shared-todo-list.feature`](docs/features/shared-todo-list.feature),
+    [`docs/features/peer-to-peer-sync.feature`](docs/features/peer-to-peer-sync.feature)
+  → [`docs/implementation/sync-protocol-design.md`](docs/implementation/sync-protocol-design.md)
+- **Sign in with Apple**, gated by an admin-controlled allowlist of
+  approved emails. Anyone not on it gets zero data, no explanation.
+  → [`docs/features/sign-in-and-access-control.feature`](docs/features/sign-in-and-access-control.feature)
+  → [`docs/implementation/auth-design.md`](docs/implementation/auth-design.md)
+- **Backend** is minimal and low-ops — an intermediary, never a data store
+  for family content.
+  → [`docs/implementation/backend-relay-design.md`](docs/implementation/backend-relay-design.md)
+    (component shape + Cloudflare vs Azure comparison)
+  → [`docs/implementation/infrastructure-design.md`](docs/implementation/infrastructure-design.md)
+    (stood up via Pulumi, state stored in the cloud provider's own storage —
+    no Pulumi Cloud backend)
+- **Logout wipes local data** immediately and completely on that device.
+  → [`docs/features/sign-in-and-access-control.feature`](docs/features/sign-in-and-access-control.feature)
+  → [`docs/implementation/ios-app-design.md`](docs/implementation/ios-app-design.md)
 
 ## Handoff / Implementation
-All build order, prerequisites, testing strategy, and open questions
-deliberately deferred from these design docs live in
-[`docs/implementation-guidance.md`](docs/implementation-guidance.md) — read
-that first when picking this up on the macOS machine.
+All build order, prerequisites, testing strategy, and open questions live
+in
+[`docs/implementation/implementation-guidance.md`](docs/implementation/implementation-guidance.md)
+— read that first when picking this up on the macOS machine.

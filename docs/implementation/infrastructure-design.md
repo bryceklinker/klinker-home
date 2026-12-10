@@ -1,5 +1,7 @@
 # Infrastructure Design — Pulumi, Self-Managed State, CI Integration
 
+> **Related feature(s):** none directly — this doc supports how `backend-relay-design.md` and `auth-design.md` get deployed, not a user-facing behavior itself.
+
 The backend (auth API + relay, see backend-relay-design.md) is stood up
 entirely as code with **Pulumi** — no manual click-ops provisioning. This
 doc is the IaC design; it does not contain the actual Pulumi program (that

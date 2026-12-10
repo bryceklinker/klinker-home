@@ -1,5 +1,7 @@
 # iOS App Design — Todo List (Increment 1 scope)
 
+> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`weekly-todo-set-management.feature`](../features/weekly-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache)
+
 Native Swift + SwiftUI, iOS only. This document is implementation guidance
 for whoever builds on the macOS machine — no code is written here.
 

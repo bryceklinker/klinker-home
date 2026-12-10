@@ -1,5 +1,7 @@
 # Auth Design — Sign in with Apple + Allowlist
 
+> **Related feature(s):** [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature), [`member-identification.feature`](../features/member-identification.feature) (profile resolution)
+
 Goal: only a specific, admin-controlled set of people ever get any data.
 Anyone else gets nothing — no partial response, no error that reveals why.
 

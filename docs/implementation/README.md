@@ -1,0 +1,19 @@
+# Implementation Details
+
+Each doc here describes **how** a feature actually gets built — data
+models, wire/message formats, algorithms, cloud services, infrastructure.
+This is where the technical decisions and their rationale live; it assumes
+the reader already knows *what* the feature needs to do.
+
+Every doc opens with a "Related feature(s)" line pointing back at the
+`.feature` file(s) in `../features/` it implements — read that first for
+the user-facing behavior this doc is satisfying.
+
+| Doc | Covers |
+|---|---|
+| `ios-app-design.md` | iOS project layout, data model, weekly rollover, local persistence, logout wipe |
+| `sync-protocol-design.md` | WebSocket message envelope, merge rule, background wake strategy |
+| `auth-design.md` | Sign in with Apple flow, allowlist pipeline, relay token issuance |
+| `backend-relay-design.md` | Relay/auth API component shape, Cloudflare vs Azure comparison |
+| `infrastructure-design.md` | Pulumi IaC design, self-managed state backend, CI integration |
+| `implementation-guidance.md` | Prerequisites, build order, testing strategy, open questions |

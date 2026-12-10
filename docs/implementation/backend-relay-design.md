@@ -1,5 +1,7 @@
 # Backend Design — Auth API + Pass-Through Relay
 
+> **Related feature(s):** [`peer-to-peer-sync.feature`](../features/peer-to-peer-sync.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature)
+
 Deliberately minimal: this backend is an intermediary, never a data store.
 It is two small pieces:
 

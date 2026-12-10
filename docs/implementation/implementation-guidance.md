@@ -1,5 +1,7 @@
 # Implementation Guidance
 
+> **Related feature(s):** none directly — this is a handoff/process doc spanning all features.
+
 This repo currently contains design/architecture docs only — no app code,
 no CI, no backend, no infrastructure. All of that is deliberately deferred
 to implementation on other machines/environments as needed. This doc is

@@ -1,5 +1,7 @@
 # Peer-to-Peer Sync Protocol Design
 
+> **Related feature(s):** [`peer-to-peer-sync.feature`](../features/peer-to-peer-sync.feature), [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`weekly-todo-set-management.feature`](../features/weekly-todo-set-management.feature), [`member-identification.feature`](../features/member-identification.feature) (profile events)
+
 Transport: **WebSocket** (`wss://`) between each phone and the relay.
 The relay (see backend-relay-design.md) is a pure pass-through — it never
 stores message content. Everything below is designed around that constraint
