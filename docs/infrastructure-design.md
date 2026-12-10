@@ -67,10 +67,10 @@ what each resource is *for*):
 ## CI integration (GitHub Actions)
 Two separate concerns, two workflows (design only — not written here):
 
-1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWLIST_JSON`
-   GitHub secret and writes it into Key Vault / KV, independent of infra
-   changes. Triggered manually (`workflow_dispatch`) whenever membership
-   changes.
+1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS`
+   GitHub secret (a flat newline-separated list of allowed emails) and
+   writes it into Key Vault / KV, independent of infra changes. Triggered
+   manually (`workflow_dispatch`) whenever membership changes.
 2. **Infra deploy** — on changes to the Pulumi program: `pulumi preview` on
    pull requests (so a plan is visible before merge), `pulumi up` on merge
    to the base branch. Needs two kinds of cloud access, both ideally via

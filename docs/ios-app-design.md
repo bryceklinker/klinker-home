@@ -79,6 +79,24 @@ of the visible list. Tombstones are cheap to keep indefinitely at this
 scale (a handful of users, a todo list); don't build a garbage-collection
 pass for increment 1 — revisit only if the local store noticeably grows.
 
+## Known-member profile cache (local only)
+A small local-only table, populated entirely from `profile` events over
+the sync connection (see sync-protocol-design.md / auth-design.md "Member
+profile resolution") — never fetched from the backend, since the backend
+never holds names:
+
+| Field         | Type     | Notes |
+|---------------|----------|-------|
+| `sub`         | `String` | matches `updatedByPeerId`/the sync protocol's `sub` |
+| `displayName` | `String` | from the most recently received `profile` event for this `sub` |
+| `isSelf`      | `Bool`   | true for this device's own entry, captured directly from Apple's credential on first sign-in rather than received over the wire |
+
+Use this to resolve a `TodoItem.updatedByPeerId` (or any `sub`) to a name in
+the UI ("Mom completed Groceries"); fall back to a generic placeholder for
+any `sub` not yet in the cache. This table is wiped along with everything
+else on logout (see below) — a fresh sign-in starts with an empty cache and
+rebuilds it from `profile` events as peers are encountered again.
+
 ## Keychain / logout wipe
 Store only the relay auth token (see auth-design.md) in Keychain — never
 todo content in Keychain. On logout:

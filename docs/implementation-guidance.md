@@ -16,8 +16,9 @@ the handoff checklist.
   Note this piece has **no macOS dependency** — Pulumi, the cloud CLIs, and
   the auth API/relay code can all be built and deployed from any machine
   (including this one), unlike the iOS app.
-- A GitHub repo secret `FAMILY_ALLOWLIST_JSON` holding the real allowlist
-  (see auth-design.md) before the allowlist-publish workflow can run.
+- A GitHub repo secret `FAMILY_ALLOWED_EMAILS` holding the real family
+  members' allowed email addresses, one per line (see auth-design.md)
+  before the allowlist-publish workflow can run.
 
 ## Recommended build order
 This mirrors ARCHITECTURE.md's roadmap, reframed as a build order (not
@@ -65,10 +66,11 @@ WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
   Not required for the relay's stated no-persistence guarantee — the
   envelope was deliberately designed so `payload` can become ciphertext
   later with no shape change — but a reasonable hardening step if desired.
-- **New-member onboarding tooling** for capturing a new Apple `sub` and
-  adding it to `FAMILY_ALLOWLIST_JSON` (auth-design.md) — a one-off debug
-  endpoint, a manual log lookup, or a small admin CLI are all reasonable;
-  pick whichever is least friction when it's actually needed.
+- **New-member onboarding is now trivial** and no longer an open question:
+  since the allowlist keys on email (auth-design.md), adding a family
+  member just means adding their Apple ID email to `FAMILY_ALLOWED_EMAILS`
+  *before* they ever sign in — no capture-the-sub-from-a-failed-login dance
+  needed, unlike the earlier design.
 - **Exact push payload shape** for the silent wake notification
   (sync-protocol-design.md), and whether to implement it in increment 5 or
   defer it — the background-refresh-only path works without it, just with

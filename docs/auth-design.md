@@ -27,59 +27,86 @@ Anyone else gets nothing — no partial response, no error that reveals why.
 2. Verify the `identityToken`: signature against Apple's JWKS, `iss ==
    "https://appleid.apple.com"`, `aud` equals this app's bundle id / Services
    ID, not expired.
-3. Extract `sub` from the verified token.
-4. Look up `sub` in the **allowlist**, read from the secrets manager (see
-   below) — not present → return a generic rejection (e.g. HTTP 403 with an
-   empty body) — deliberately uninformative.
+3. Extract both `sub` and `email` from the verified token. Apple includes
+   `email` in the identity token on every sign-in (not just the first) as
+   long as email scope was requested at authorization — this holds whether
+   it's the user's real address or Apple's "Hide My Email" private-relay
+   address; either way it's stable and unique per person+app. Normalize
+   (lowercase) before comparing.
+4. Look up the normalized `email` in the **allowlist**, read from the
+   secrets manager (see below) — not present → return a generic rejection
+   (e.g. HTTP 403 with an empty body) — deliberately uninformative.
 5. Present → issue a **relay token**: a JWT signed with the backend's own
-   key, short-lived (e.g. 1 hour), claims `{ sub: familyMemberId, familyId,
-   exp }`. Return `{ relayToken, expiresAt }` to the client.
+   key, short-lived (e.g. 1 hour), claims `{ sub, familyId, exp }`. Note
+   `sub`, not `email`, is what travels forward into the relay token and
+   everywhere downstream (relay room membership, message attribution) —
+   email is used **only** as the allowlist gate at sign-in; `sub` remains
+   the long-term internal identity for the rest of the system, exactly as
+   before. Return `{ relayToken, expiresAt }` to the client.
 
-## Allowlist: source of truth and delivery pipeline
-The allowlist's *authoritative source* is a set of **GitHub Actions
-secrets** on this repo (not a file checked into source, since it names real
-people's Apple identifiers). A dedicated GitHub Actions workflow turns those
-secrets into the file the API actually reads, and lands that file's content
-in whichever secrets manager the chosen cloud provider offers — this is a
-deploy-time *publish* step, not something the API fetches from GitHub
-directly at request time.
+## Allowlist: just a set of emails
+The allowlist is deliberately minimal: **a flat set of allowed email
+addresses** — the Apple ID (real or private-relay) each family member signs
+in with. Nothing else lives in it. In particular, it holds neither `sub`
+(not knowable in advance — it only appears once someone actually signs in)
+nor `displayName` (Apple only ever hands that to the *client*, once, on a
+user's first authorization — the backend never reliably had it, so it
+shouldn't have been modeled as allowlist data in the first place; see
+"Member profile resolution" below for where names actually come from).
 
-Concretely:
-1. **GitHub secret(s)**: store the whole allowlist as one repo/environment
-   secret, e.g. `FAMILY_ALLOWLIST_JSON`, holding the JSON array described
-   below. (A single combined secret is simpler to rotate/manage than one
-   secret per member at family scale; split into per-member secrets only if
-   that ever becomes awkward.)
-   ```jsonc
-   [
-     { "sub": "001234.abcd...", "familyMemberId": "bryce",  "displayName": "Bryce" },
-     { "sub": "005678.efgh...", "familyMemberId": "spouse", "displayName": "..." }
-   ]
-   ```
-2. **Publish workflow** (triggered manually via `workflow_dispatch` whenever
-   membership changes — secrets don't themselves trigger workflows): reads
-   `FAMILY_ALLOWLIST_JSON`, authenticates to the cloud provider (prefer
-   short-lived **OIDC federation**, not long-lived cloud keys stored as
-   GitHub secrets — see infrastructure-design.md for which providers
-   support this), and writes the JSON **as-is** into the provider's secrets
-   manager:
+This also fixes the earlier maintainability problem: instead of a JSON
+array of multi-field objects, the authoritative GitHub secret is a short,
+flat, newline-separated list of email addresses, e.g.:
+```
+FAMILY_ALLOWED_EMAILS:
+mom@icloud.com
+dad@example.com
+kid@privaterelay.appleid.com
+```
+No JSON syntax to get wrong, no per-member object shape to maintain — just
+email addresses, one per line, each independently easy to eyeball.
+
+Pipeline (unchanged in spirit from before, simplified in content):
+1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the newline-separated
+   list, authoritative source, edited directly in GitHub's secret UI.
+2. **Publish workflow** (`workflow_dispatch`, run whenever membership
+   changes): reads the secret, authenticates to the cloud provider (prefer
+   OIDC federation over long-lived keys — see infrastructure-design.md),
+   and writes the list into the provider's secrets manager:
    - **Azure**: `az keyvault secret set --vault-name <vault> --name
-     allowlist --value "$FAMILY_ALLOWLIST_JSON"` (Key Vault).
-   - **Cloudflare**: write it as an entry in a Workers KV namespace (or
-     Cloudflare's Secrets Store product if available at implementation
-     time) — Cloudflare Worker *bindings*-style secrets are fixed at
-     deploy time and can't be hot-updated independently, so KV/Secrets
-     Store is the right fit for "update without redeploying the Worker."
-3. **Auth API reads the allowlist from the secrets manager**, not from a
-   file baked into its deployment — on each `/auth/signin` request (or
-   cached in memory for a short TTL, e.g. 60s, to avoid a secrets-manager
-   round trip per login). This means updating who's allowed only requires
-   re-running the publish workflow, never a redeploy of the API itself.
+     allowed-emails --value "$FAMILY_ALLOWED_EMAILS"` (Key Vault).
+   - **Cloudflare**: an entry in a Workers KV namespace (or Secrets Store).
+3. **Auth API reads the list from the secrets manager** (cached briefly,
+   e.g. 60s TTL) on each `/auth/signin` request, normalizes/splits it, and
+   checks membership by normalized email — see step 4 above. Updating
+   membership only needs the publish workflow re-run, never a redeploy.
 
-This keeps the actual family-member identifiers out of source control
-entirely (they only ever live in GitHub secrets and the cloud secrets
-manager), while still being fully automated and auditable (every allowlist
-change is a workflow run in GitHub's Actions history).
+If stronger diff/history/review than GitHub's secret-edit UI is ever
+wanted, this flat list is simple enough to additionally manage as a
+SOPS-encrypted file in the repo instead of a raw GitHub secret with little
+extra complexity — revisit if the plain-secret approach starts to feel
+insufficient, but it's no longer the multi-field JSON problem it was.
+
+## Member profile resolution (names, over P2P — not the backend's job)
+Since `displayName` is never reliably available server-side, name
+resolution happens entirely peer-to-peer, fully in keeping with "the cloud
+never holds family content":
+- On a user's first-ever Sign in with Apple on their device, the client
+  captures `ASAuthorizationAppleIDCredential.fullName` (only given this
+  once, ever, per Apple ID + app) and persists it **locally** alongside
+  their own `sub`.
+- Each time that device connects to the relay, it publishes a `profile`
+  event — `{ "sub": "<their sub>", "displayName": "<captured name>" }` —
+  so every other currently- or later-connected peer can learn/cache the
+  mapping. Re-publishing on every connect (not just the first time) is
+  what lets peers who were offline during the original capture eventually
+  resolve the name too, consistent with the full-state-reconciliation
+  pattern the rest of the sync protocol already uses — see
+  sync-protocol-design.md for the message shape and ios-app-design.md for
+  the local cache this populates.
+- Until a given peer's `profile` event has been observed, the UI falls
+  back to showing something generic (e.g. a short id or "Unknown member")
+  rather than blocking on name resolution.
 
 ## Relay token validation (at the WebSocket layer)
 The relay (backend-relay-design.md) validates the relay token's signature

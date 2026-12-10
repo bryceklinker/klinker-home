@@ -46,6 +46,7 @@ which is the conflict-resolution clock for that item's content and travels
 | `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "items": [ /* TodoItemDTO[] */ ] }` |
 | `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |
 | `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "items": [ /* TodoItemDTO[] */ ] }` |
+| `profile`            | client ↔ relay (broadcast to other peers in the room) | `{ "sub": "<their sub>", "displayName": "<captured name>" }` — see auth-design.md "Member profile resolution" |
 
 `auth`/`auth_ok` are connection bootstrapping, not application data, but
 still use the same envelope for consistency — the relay doesn't need a
@@ -77,6 +78,18 @@ explanation").
 The relay does not interpret the contents of `payload` — it reads only the
 outer envelope's `type` to decide routing (see backend-relay-design.md) and
 forwards the whole envelope verbatim to other peers in the room.
+
+## Profile events vs. the merge rule
+`profile` events are append/overwrite-only against a local
+`sub -> displayName` cache (see ios-app-design.md) — there's no
+conflict to resolve (a display name has no competing concurrent edits
+the way a todo item does), so they skip the merge rule below entirely:
+a received `profile` event just upserts that `sub`'s cached name,
+keyed by `sub`, no timestamp comparison needed. Re-broadcast your own
+`profile` event on every connect (not just the first time you learn your
+own name) so peers who were offline for the original capture still
+resolve it eventually, same spirit as `request_full_state`/`full_state`
+for todo items.
 
 ## Merge rule (deterministic, convergent)
 Applied to every `TodoItemDTO` found inside a `publish` or `full_state`
