@@ -64,12 +64,14 @@ something executed in this session):
 
 ## Testing strategy
 The highest-value tests are the ones that need no device, simulator, or
-network: the `TodoItem`/`RecurringTemplate` merge rule and recurrence-rollover
-deterministic-ID logic (sync-protocol-design.md, ios-app-design.md) are
-pure Swift functions over plain data — write these as fast, plentiful unit
-tests first (classic TDD: red, green, refactor), independent of SwiftData
-or WebSocket code. Reserve slower integration-style tests (actual
-WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
+network: the `TodoItem`/`RecurringTemplate` merge rule, recurrence-rollover
+deterministic-ID logic, and `AvatarPlan`'s initials/color computation
+(sync-protocol-design.md, ios-app-design.md) are all pure Swift functions
+over plain data — write these as fast, plentiful unit tests first (classic
+TDD: red, green, refactor), independent of SwiftData or WebSocket code.
+Reserve slower integration-style tests (actual WebSocket round-trip,
+actual SwiftData store, actual `ImageRenderer` rasterization) for a
+thinner layer on top.
 
 ## Verification — one command across both stacks
 This repo is a mixed-language setup (Swift/SwiftUI for iOS,

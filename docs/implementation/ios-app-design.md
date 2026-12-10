@@ -1,6 +1,6 @@
 # iOS App Design — Todo List (Increment 1 scope)
 
-> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache)
+> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache, avatar generation), [`todo-assignment.feature`](../features/todo-assignment.feature)
 
 Native Swift + SwiftUI, iOS only. This document is implementation guidance
 for whoever builds on the macOS machine — no code is written here.
@@ -19,7 +19,13 @@ ios/FamilySync/
     TodoItem.swift              # Pure model + merge logic (see below)
     RecurringTemplate.swift
     RecurrenceRule.swift         # unit + interval, see "Recurrence rule" below
+    MemberProfile.swift          # known-member cache entry (name, avatar) -- see below
+    AvatarPlan.swift              # pure function: (displayName, sub) -> (initials, colorIndex)
     TodoStore.swift             # Protocol: local persistence + reconciliation entry points
+  Rendering/
+    AvatarRenderer.swift          # SwiftUI/ImageRenderer: (initials, colorIndex) -> image data --
+                                   #   deliberately NOT in Domain/, since rasterizing needs
+                                   #   SwiftUI/UIKit (see "Default avatar generation" below)
   Persistence/
     SwiftDataTodoStore.swift    # SwiftData implementation of TodoStore
   Sync/            (increment 5 — see sync-protocol-design.md)
@@ -32,7 +38,12 @@ Keep `Domain/` free of SwiftData/UIKit imports — it's pure Swift logic
 (the todo model + merge/rollover algorithms). That lets the hardest logic
 (reconciliation, recurrence rollover, conflict resolution) be unit tested
 fast and in isolation, independent of SwiftData, networking, or the
-simulator.
+simulator. The same split applies to avatar generation: deciding *what*
+an avatar should look like (initials + color, from plain data) is a pure
+`Domain/` function and gets the same fast unit tests; actually
+*rasterizing* that into image bytes needs SwiftUI/UIKit, so it lives in
+its own `Rendering/` layer instead — see "Default avatar generation"
+below.
 
 ## Data model
 
@@ -61,11 +72,30 @@ machinery nobody's asked for yet.
 | `kind`                 | `enum { recurring, adhoc }` | |
 | `recurringTemplateId`  | `UUID?`   | set only when `kind == .recurring` |
 | `periodIdentifier`     | `String?` | identifies which occurrence period this instance belongs to (see "Recurrence rollover" below); set only when `kind == .recurring` |
+| `assignedToSub`        | `String?` | the `sub` of whoever it's assigned to, or `nil` for unassigned. Must be a `sub` the device already knows about — see "Assigning todos to people" below |
 | `isCompleted`          | `Bool`    | |
 | `isDeleted`            | `Bool`    | tombstone — see "Deletion" below |
 | `createdAt`            | `Date`    | |
 | `updatedAt`            | `Date`    | logical clock for conflict resolution — see sync-protocol-design.md |
 | `updatedByPeerId`      | `String`  | stable per-device id, used as a deterministic tiebreaker |
+
+## Assigning todos to people
+Either kind of todo (recurring instance or ad-hoc) can be assigned to
+exactly one person, or left unassigned (`assignedToSub == nil`, the
+default). The assignment picker's list of people **is the known-member
+profile cache below** — you can only assign to someone whose `profile`
+has actually been seen (which always includes yourself, since your own
+profile is seeded on login — see "Default avatar generation" below), not
+an arbitrary allowlist entry that's never signed in or connected.
+`assignedToSub` is just another field on `TodoItem`, so it syncs and
+resolves conflicts via the exact same last-write-wins rule as everything
+else (sync-protocol-design.md) — reassigning a todo is no different, in
+protocol terms, from renaming it. Scope note: this only adds assignment
+to individual todos; a recurring template itself has no "default
+assignee" concept — each period's instance is assigned independently,
+since nothing has asked for a template-level default yet (per
+development-guidelines.md's "least code that meets the criteria," that's
+not built speculatively).
 
 ### RecurringTemplate (the recurring definition, not an instance)
 | Field              | Type             | Notes |
@@ -182,22 +212,63 @@ scale (a handful of users, a todo list); don't build a garbage-collection
 pass for increment 1 — revisit only if the local store noticeably grows.
 
 ## Known-member profile cache (local only)
-A small local-only table, populated entirely from `profile` events over
-the sync connection (see sync-protocol-design.md / auth-design.md "Member
-profile resolution") — never fetched from the backend, since the backend
-never holds names:
+A small local-only table, populated entirely from `profile` events and
+`full_state`'s `profiles` array over the sync connection (see
+sync-protocol-design.md / auth-design.md "Member profile resolution") —
+never fetched from the backend, since the backend never holds names or
+pictures:
 
-| Field         | Type     | Notes |
-|---------------|----------|-------|
-| `sub`         | `String` | matches `updatedByPeerId`/the sync protocol's `sub` |
-| `displayName` | `String` | from the most recently received `profile` event for this `sub` |
-| `isSelf`      | `Bool`   | true for this device's own entry, captured directly from Apple's credential on first sign-in rather than received over the wire |
+| Field              | Type      | Notes |
+|---------------------|-----------|-------|
+| `sub`               | `String`  | matches `updatedByPeerId`/the sync protocol's `sub` |
+| `displayName`       | `String`  | from the most recently merged `ProfileDTO` for this `sub` |
+| `avatarImageData`   | `Data?`   | a small (128x128, JPEG) image, from the most recently merged `ProfileDTO`; `nil` only until the very first profile for this `sub` arrives |
+| `updatedAt`         | `Date`    | the profile merge rule's own clock (sync-protocol-design.md) — not the same as `TodoItem.updatedAt`, just the same *kind* of field |
+| `isSelf`            | `Bool`    | true for this device's own entry |
+| `isCustomAvatar`    | `Bool`    | **local-only, never synced** — true once this device's own user has uploaded a real photo, so a later display-name change (e.g. recovered from a peer) doesn't silently regenerate and overwrite it. Meaningless/unused for any `sub` other than your own. |
 
-Use this to resolve a `TodoItem.updatedByPeerId` (or any `sub`) to a name in
-the UI ("Mom completed Groceries"); fall back to a generic placeholder for
-any `sub` not yet in the cache. This table is wiped along with everything
-else on logout (see below) — a fresh sign-in starts with an empty cache and
-rebuilds it from `profile` events as peers are encountered again.
+Use this to resolve a `TodoItem.updatedByPeerId`/`assignedToSub` (or any
+`sub`) to a name and picture in the UI ("Mom completed Groceries," an
+assignment picker listing known members with their avatars); fall back to
+a generic placeholder for any `sub` not yet in the cache. This table is
+wiped along with everything else on logout (see below) — a fresh sign-in
+starts with an empty cache and rebuilds it from `profile` events/
+`full_state` as peers (including, if needed, your own past self — see
+sync-protocol-design.md's "Recovering your own profile after a re-login")
+are encountered again.
+
+## Default avatar generation (on-device, per the feature request)
+On login, if this device doesn't already have an avatar for its own
+`sub` (either never set, or not yet recovered via `full_state` — see
+sync-protocol-design.md), generate one locally and publish it as a
+`profile` event, same path as the display name:
+1. **`Domain/AvatarPlan.swift` (pure, unit-testable)**: given a
+   `displayName` and a `sub`, compute the initials (first letter of the
+   first word and first letter of the last word, uppercased; a single
+   word → just its first letter) and a background-color index
+   deterministically from a hash of `sub` (so the same person always
+   gets the same color on every device, zero coordination needed — the
+   same pattern already used for the deterministic instance IDs above).
+   If no `displayName` is known at all yet (the one genuinely unresolved
+   edge case — see sync-protocol-design.md), fall back to the first
+   letter of the allowlisted email as a last resort, and regenerate
+   properly once a real name resolves.
+2. **`Rendering/AvatarRenderer.swift` (SwiftUI, not unit-tested the same
+   way)**: take that `(initials, colorIndex)` plan and render it as a
+   SwiftUI view (a `Circle`/`RoundedRectangle` fill plus centered
+   `Text`), rasterize with `ImageRenderer` (iOS 16+) at a fixed 128x128
+   pixel output, and compress to JPEG — this is genuinely on-device
+   generation, not a server-rendered image, per the feature request.
+3. Store the result locally and publish a `profile` event carrying it,
+   exactly like a display-name-only update. Leave `isCustomAvatar =
+   false`.
+
+**Changing to a custom picture** later: the user picks/crops a photo,
+it's resized/compressed to the same 128x128 JPEG target (see
+sync-protocol-design.md's "Avatar payload size"), stored locally, synced
+via the same `profile` event, and `isCustomAvatar` is set to `true` —
+which is what stops step 1 above from ever silently regenerating over it
+if the display name changes later.
 
 ## Keychain / logout wipe
 Store only the relay auth token (see auth-design.md) in Keychain — never

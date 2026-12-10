@@ -1,6 +1,6 @@
 # Peer-to-Peer Sync Protocol Design
 
-> **Related feature(s):** [`peer-to-peer-sync.feature`](../features/peer-to-peer-sync.feature), [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`member-identification.feature`](../features/member-identification.feature) (profile events)
+> **Related feature(s):** [`peer-to-peer-sync.feature`](../features/peer-to-peer-sync.feature), [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`member-identification.feature`](../features/member-identification.feature) (profile events, avatars), [`todo-assignment.feature`](../features/todo-assignment.feature) (assignment is just another synced field)
 
 Transport: **WebSocket** (`wss://`) between each phone and the relay.
 The relay (see backend-relay-design.md) is a pure pass-through — it never
@@ -47,8 +47,8 @@ which is the conflict-resolution clock for that item's content and travels
 | `presence`           | server → client | `{ "connectedPeers": ["p_456", "p_789"] }` |
 | `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ] }` |
 | `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |
-| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ] }` |
-| `profile`            | client ↔ relay (broadcast to other peers in the room) | `{ "sub": "<their sub>", "displayName": "<captured name>" }` — see auth-design.md "Member profile resolution" |
+| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ], "profiles": [ /* ProfileDTO[] */ ] }` |
+| `profile`            | client ↔ relay (broadcast to other peers in the room) | one `ProfileDTO`: `{ "sub": "<their sub>", "displayName": "<captured name>", "avatar": "<base64 image, or null>", "updatedAt": "<ISO-8601>", "updatedByPeerId": "<device id>" }` — see auth-design.md "Member profile resolution" |
 
 `auth`/`auth_ok` are connection bootstrapping, not application data, but
 still use the same envelope for consistency — the relay doesn't need a
@@ -69,7 +69,10 @@ explanation").
    - Rejects: closes the socket immediately with no payload.
 4. On `auth_ok`, the client immediately sends `request_full_state` to ask
    whoever else is connected to send their current view, and merges every
-   `full_state` it receives using the merge rule below.
+   `full_state` it receives — `todoItems`, `recurringTemplates`, and
+   `profiles` alike — using the merge rule below (including, notably,
+   recovering its own profile entry if it doesn't already have one; see
+   "Recovering your own profile after a re-login" below).
 5. While connected, the client sends `publish` whenever the user changes
    data, and applies any `publish` it receives from other peers using the
    same merge rule.
@@ -81,30 +84,35 @@ explanation").
 `publish` only needs to include whichever changed (e.g. checking off a
 todo sends only `todoItems`; adding a recurring template sends only
 `recurringTemplates`). Both arrays merge via the identical rule below; there
-is no special-casing for templates vs. items.
+is no special-casing for templates vs. items. Profile data (displayName,
+avatar) is never sent via `publish` — it always goes through the
+dedicated `profile` message type, kept structurally separate from todo
+content.
+
+### Avatar payload size
+`ProfileDTO.avatar` is a small, compressed image, not a photo — resize to
+a fixed 128x128 pixels and compress (JPEG, quality ~0.6) client-side
+before it ever gets embedded in a message, targeting well under 30KB
+base64-encoded for a typical image (a generated initials avatar, being
+flat color + text, compresses far smaller than that). **Confirm Azure Web
+PubSub's current maximum message size for the Free tier at implementation
+time** (infrastructure-design.md's Always-free-tier table already flags
+its connection/message-count caps as needing the same confirmation) and
+keep this target comfortably under it regardless of the exact number —
+these are thumbnails by design, not something that should ever approach a
+real message-size ceiling.
 
 The relay does not interpret the contents of `payload` — it reads only the
 outer envelope's `type` to decide routing (see backend-relay-design.md) and
 forwards the whole envelope verbatim to other peers in the room.
 
-## Profile events vs. the merge rule
-`profile` events are append/overwrite-only against a local
-`sub -> displayName` cache (see ios-app-design.md) — there's no
-conflict to resolve (a display name has no competing concurrent edits
-the way a todo item does), so they skip the merge rule below entirely:
-a received `profile` event just upserts that `sub`'s cached name,
-keyed by `sub`, no timestamp comparison needed. Re-broadcast your own
-`profile` event on every connect (not just the first time you learn your
-own name) so peers who were offline for the original capture still
-resolve it eventually, same spirit as `request_full_state`/`full_state`
-for todo items.
-
-## Merge rule (deterministic, convergent)
-Applied identically to every `TodoItemDTO` in `todoItems` AND every
-`RecurringTemplateDTO` in `recurringTemplates` found inside a `publish` or
-`full_state` payload, each against the local copy of the same type with
-the same `id` (the two are separate tables locally — an item and a
-template never collide on `id` just because the rule is shared):
+## Merge rule (deterministic, convergent) — one rule, three tables
+Applied identically to every `TodoItemDTO` in `todoItems`, every
+`RecurringTemplateDTO` in `recurringTemplates`, and every `ProfileDTO` in
+a `profile` message or a `full_state`'s `profiles` array — each against
+the local copy of the same type with the same key (`id` for items/
+templates, `sub` for profiles; the three are separate local tables, so
+nothing collides just because the rule is shared):
 
 - No local copy exists → insert the incoming item.
 - Local copy exists, `incoming.updatedAt > local.updatedAt` → replace local
@@ -116,8 +124,45 @@ template never collide on `id` just because the rule is shared):
   peer resolves the collision to the *same* winner independently.
 
 This is last-write-wins at the field-set level (whole item replaced, not
-merged field-by-field) — simple, and sufficient for a todo item's small
-field set. Apply the identical rule to `RecurringTemplate` updates.
+merged field-by-field) — simple, and sufficient for a small field set.
+
+**Revision note**: an earlier version of this doc treated `profile`
+events as append/overwrite-only, with no conflict to resolve — that
+stopped being accurate once `full_state` started bundling a `profiles`
+snapshot (below): two different peers can legitimately respond with
+different cached data for the same `sub` (e.g. one saw a newer avatar
+change than the other), so profile data needs the same `updatedAt`-based
+resolution as everything else. One merge rule for all three tables is
+also simpler than maintaining a special case for profiles, which is its
+own small win.
+
+Re-broadcast your own `profile` event on every connect (not just the
+first time you learn your own name/avatar) so peers who were offline for
+the original capture still resolve it eventually, same spirit as
+`request_full_state`/`full_state` for todo items.
+
+## Recovering your own profile after a re-login
+Sign in with Apple only hands the app `fullName` on a person's *very
+first* authorization ever for this app — never again on subsequent
+sign-ins, even for the same Apple ID (see auth-design.md). Logging out
+wipes all local data (ios-app-design.md), including the locally-cached
+`displayName`/`avatar` for yourself. Put together: without the
+`full_state` `profiles` array, a returning family member who logged out
+and back in would have no name to generate an avatar from, and would show
+up as an unnamed member to the rest of the family (and to themselves)
+indefinitely.
+
+The fix is already in the design, not a new mechanism: your own `sub` is
+stable across a logout/login cycle (unless the family member actually
+revokes the app's access in their Apple ID settings), so on reconnect, the
+normal `request_full_state`/`full_state` handshake can recover **your own**
+previously-known `displayName`/`avatar` from whichever peer is online and
+still has it cached — your own profile is merged via the exact same rule
+as anyone else's, including entries for your own `sub`. Only if no peer
+currently online ever cached it (e.g. this device is the very first thing
+to come online since the account's creation) is there nothing to recover;
+see "Default avatar generation" in ios-app-design.md for the fallback in
+that specific case.
 
 ## Compensating for "no persistence" — background wake strategy
 Because an update is lost for any peer that wasn't connected at publish

@@ -16,4 +16,5 @@ implementation docs exist to satisfy.
 | `recurring-todo-set-management.feature` | Adding/editing/pausing/removing recurring todos, including their recurrence interval (weekly default, bi-weekly/monthly/annually/etc. configurable) |
 | `sign-in-and-access-control.feature` | Sign in with Apple, the approved-member list, logout wipe |
 | `peer-to-peer-sync.feature` | How a change reaches other family members' phones |
-| `member-identification.feature` | Seeing which family member made a change |
+| `member-identification.feature` | Seeing which family member made a change, by name and by picture |
+| `todo-assignment.feature` | Assigning a todo to a specific known family member |

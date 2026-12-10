@@ -1,10 +1,12 @@
 # Implementation details: ../implementation/sync-protocol-design.md
 # ("profile" events), ../implementation/ios-app-design.md (known-member
-# cache), ../implementation/auth-design.md ("Member profile resolution")
+# cache, default avatar generation), ../implementation/auth-design.md
+# ("Member profile resolution")
 
 Feature: Seeing who did what
   As a family member
-  I want to know which family member made a change
+  I want to know which family member made a change, and recognize them by
+  a picture as well as a name
   So the shared list feels personal, not anonymous
 
   Scenario: Seeing a familiar family member's name
@@ -21,3 +23,18 @@ Feature: Seeing who did what
     Given I previously saw an unnamed family member's change
     When that family member's name later reaches my device
     Then that family member's name appears wherever their changes are shown, going forward
+
+  Scenario: A default picture appears automatically when someone signs in
+    Given "Dad" has just signed in for the first time, and hasn't chosen a picture
+    When his profile reaches my device
+    Then I see a picture made from his initials representing him
+
+  Scenario: Choosing a custom profile picture
+    Given "Dad" is currently shown with his default initials picture
+    When he chooses a new profile picture
+    Then everyone else eventually sees that new picture represent him instead of his initials
+
+  Scenario: Signing back in doesn't lose your identity
+    Given a family member has signed out and their device's local data was wiped
+    When they sign back in and at least one other family member is online
+    Then they, and everyone else, see their same name and picture as before

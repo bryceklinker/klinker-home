@@ -89,26 +89,32 @@ SOPS-encrypted file in the repo instead of a raw GitHub secret with little
 extra complexity — revisit if the plain-secret approach starts to feel
 insufficient, but it's no longer the multi-field JSON problem it was.
 
-## Member profile resolution (names, over P2P — not the backend's job)
-Since `displayName` is never reliably available server-side, name
-resolution happens entirely peer-to-peer, fully in keeping with "the cloud
-never holds family content":
+## Member profile resolution (names and avatars, over P2P — not the backend's job)
+Since `displayName` (and now a profile picture) is never reliably
+available server-side, this resolution happens entirely peer-to-peer,
+fully in keeping with "the cloud never holds family content":
 - On a user's first-ever Sign in with Apple on their device, the client
   captures `ASAuthorizationAppleIDCredential.fullName` (only given this
   once, ever, per Apple ID + app) and persists it **locally** alongside
-  their own `sub`.
+  their own `sub`. If this device is a *returning* sign-in after a
+  logout (so Apple won't supply `fullName` again), the name is instead
+  recovered from a peer — see sync-protocol-design.md's "Recovering your
+  own profile after a re-login."
+- Also on login, if no avatar is known yet for this device's own `sub`,
+  one is generated on-device from those initials — see ios-app-design.md's
+  "Default avatar generation." A later custom photo upload replaces it the
+  same way.
 - Each time that device connects to the relay, it publishes a `profile`
-  event — `{ "sub": "<their sub>", "displayName": "<captured name>" }` —
-  so every other currently- or later-connected peer can learn/cache the
-  mapping. Re-publishing on every connect (not just the first time) is
-  what lets peers who were offline during the original capture eventually
-  resolve the name too, consistent with the full-state-reconciliation
-  pattern the rest of the sync protocol already uses — see
-  sync-protocol-design.md for the message shape and ios-app-design.md for
-  the local cache this populates.
+  event carrying both `displayName` and `avatar` — so every other
+  currently- or later-connected peer can learn/cache the mapping.
+  Re-publishing on every connect (not just the first time) is what lets
+  peers who were offline during the original capture eventually resolve
+  it too, consistent with the full-state-reconciliation pattern the rest
+  of the sync protocol already uses — see sync-protocol-design.md for the
+  message shape and ios-app-design.md for the local cache this populates.
 - Until a given peer's `profile` event has been observed, the UI falls
-  back to showing something generic (e.g. a short id or "Unknown member")
-  rather than blocking on name resolution.
+  back to showing something generic (e.g. a short id or "Unknown member",
+  with a plain placeholder avatar) rather than blocking on resolution.
 
 ## Relay token validation (at the WebSocket layer)
 The relay (backend-relay-design.md) validates the relay token's signature
