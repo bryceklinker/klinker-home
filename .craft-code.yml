@@ -1,0 +1,52 @@
+# Conventions for the craft-code plugin's skills (code-style, strict-tdd,
+# dev-workflow, verification, etc.) to read instead of guessing. See
+# docs/implementation/development-guidelines.md for the human-readable
+# rationale this file's rules are drawn from.
+#
+# This repo is pre-implementation (see
+# docs/implementation/implementation-guidance.md): no Xcode project, no
+# backend code, no build/test/lint commands exist yet, and this
+# environment has no macOS toolchain to create or run them. Filling in
+# commands.* / acceptance_env.* now would mean inventing commands that
+# don't work, which is worse than leaving them unset -- a stale
+# conventions file is worse than none, because the craft-code skills
+# trust it. Whoever starts real implementation on the macOS machine
+# should fill in the commented-out sections below as those commands come
+# to exist, in the same change that creates them (per CONTRIBUTING.md's
+# "keep docs in sync with the same PR" rule).
+
+stack: [swift]  # the iOS app's stack is decided; the backend's stack is
+                # still an open question -- see
+                # docs/implementation/implementation-guidance.md
+
+git:
+  main_branch: main
+
+paths:
+  # This repo doesn't yet distinguish increment plans from design notes --
+  # everything currently lives in docs/implementation/. Split this into a
+  # dedicated plans/ path once dev-workflow starts producing real
+  # increment plans.
+  plans:  docs/implementation
+  design: docs/implementation
+
+# commands:
+#   install:      # e.g. none for a pure SwiftUI app, or whatever the
+#                 #   backend's package manager uses
+#   build:        # xcodebuild build ... once the Xcode project exists
+#                 #   (docs/implementation/implementation-guidance.md)
+#   test:         # xcodebuild test ... -- the fast, in-process unit suite
+#                 #   (the merge rule / weekly rollover tests, see
+#                 #   docs/implementation/development-guidelines.md)
+#   run:          # how to launch the app in the simulator for manual/
+#                 #   acceptance exercise
+#   lint:         # swiftlint (iOS) / the backend's linter -- see
+#                 #   docs/implementation/development-guidelines.md
+#   format_check: # swiftformat --lint (or equivalent)
+#
+# acceptance_env:
+#   # This app's "acceptance environment" is unusual: there's no database
+#   # to stand up (see docs/implementation/backend-relay-design.md -- the
+#   # backend never persists family content). The real question here is
+#   # how to exercise two simulated devices against a real relay instance.
+#   # Define this once the relay actually exists.

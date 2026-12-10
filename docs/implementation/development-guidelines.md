@@ -14,6 +14,21 @@ auth allow/deny decision) being pure, small, and isolated enough to unit
 test without a device, simulator, or network. Every rule below is in
 service of keeping that true — none of this is style for its own sake.
 
+**Provenance:** this reasoning is drawn directly from the `craft-code`
+plugin's `code-style` skill (and its `references/smells.md`), not
+independently invented — the "least code that meets the criteria," small
+functions, immutability, null-avoidance, and why-only-comments rules below
+are that skill's house style, applied to this project's specifics. The
+machine-readable counterpart to this doc is the repo's
+[`.craft-code.yml`](../../.craft-code.yml), which the `craft-code` plugin's
+skills (`code-style`, `strict-tdd`, `dev-workflow`, `verification`, ...)
+read directly instead of guessing — `stack`/`git`/`paths` are filled in
+already; `commands`/`acceptance_env` are deliberately left commented out
+until real build/test/lint commands exist to put there (see that file's
+own header comment for why). Keep both in sync: if a rule changes here,
+check whether `.craft-code.yml` needs the matching command/path update
+too.
+
 ## The core principle: the least code that meets the criteria
 Fewer files, types, layers, parameters, and options, for the same
 guarantees. No interface with one implementation, no wrapper that only
