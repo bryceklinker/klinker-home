@@ -15,8 +15,10 @@
 # to exist, in the same change that creates them (per CONTRIBUTING.md's
 # "keep docs in sync with the same PR" rule).
 
-stack: [swift]  # the iOS app's stack is decided; the backend's stack is
-                # still an open question -- see
+stack: [swift]  # the iOS app's stack is decided (Swift/SwiftUI). The
+                # backend runs on Azure Container Apps (any container
+                # works), but its language/runtime is still an open
+                # question -- see
                 # docs/implementation/implementation-guidance.md
 
 git:

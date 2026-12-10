@@ -41,12 +41,14 @@ keeps each doc focused and lets one change without rewriting the other.
   → [`docs/features/sign-in-and-access-control.feature`](docs/features/sign-in-and-access-control.feature)
   → [`docs/implementation/auth-design.md`](docs/implementation/auth-design.md)
 - **Backend** is minimal and low-ops — an intermediary, never a data store
-  for family content.
+  for family content. **Azure**: Container Apps (auth API) + Web PubSub
+  (relay) + Key Vault (allowlist), chosen and sized to lean on Azure's
+  Always Free tier wherever one exists.
   → [`docs/implementation/backend-relay-design.md`](docs/implementation/backend-relay-design.md)
-    (component shape + Cloudflare vs Azure comparison)
+    (component shape, and why Azure over the Cloudflare alternative considered)
   → [`docs/implementation/infrastructure-design.md`](docs/implementation/infrastructure-design.md)
-    (stood up via Pulumi, state stored in the cloud provider's own storage —
-    no Pulumi Cloud backend)
+    (stood up via Pulumi, state stored in Azure's own storage — no Pulumi
+    Cloud backend — and the Always-free-tier policy in full)
 - **Logout wipes local data** immediately and completely on that device.
   → [`docs/features/sign-in-and-access-control.feature`](docs/features/sign-in-and-access-control.feature)
   → [`docs/implementation/ios-app-design.md`](docs/implementation/ios-app-design.md)

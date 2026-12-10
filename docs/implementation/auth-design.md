@@ -75,9 +75,9 @@ Pipeline (unchanged in spirit from before, simplified in content):
    changes): reads the secret, authenticates to the cloud provider (prefer
    OIDC federation over long-lived keys — see infrastructure-design.md),
    and writes the list into the provider's secrets manager:
-   - **Azure**: `az keyvault secret set --vault-name <vault> --name
-     allowed-emails --value "$FAMILY_ALLOWED_EMAILS"` (Key Vault).
-   - **Cloudflare**: an entry in a Workers KV namespace (or Secrets Store).
+   `az keyvault secret set --vault-name <vault> --name allowed-emails
+   --value "$FAMILY_ALLOWED_EMAILS"` (Azure Key Vault — see
+   infrastructure-design.md for the resource and its RBAC wiring).
 3. **Auth API reads the list from the secrets manager** (cached briefly,
    e.g. 60s TTL) on each `/auth/signin` request, normalizes/splits it, and
    checks membership by normalized email — see step 4 above. Updating

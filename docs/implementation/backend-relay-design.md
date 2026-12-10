@@ -13,31 +13,44 @@ For how these get stood up (Pulumi, state backend, CI), see
 infrastructure-design.md. This doc covers the component shape itself,
 compared across the two provider options on the table.
 
-## Provider comparison: Cloudflare vs Azure
+## Decision: Azure
+Azure is the chosen cloud provider. The backend is three Azure services:
 
-| Concern | Cloudflare | Azure |
+| Piece | Service | Role |
 |---|---|---|
-| **Relay / room broker** | Workers + **Durable Objects** — one Durable Object instance per `familyId`, holding the in-memory connected-peer set and relaying messages between them. Purpose-built for exactly this "a few stateful rooms" shape; sleeps (and its state evaporates) when empty. | **Azure Web PubSub** — a managed pub/sub-over-WebSocket service with the same "group" concept (a group = a room = a `familyId`). Connection management, message broadcast to a group, and client auth are all built in; no custom room-tracking code needed either. |
-| **Auth API** | A plain stateless Worker. | An **Azure Function** (HTTP trigger) or small **Container App** — either works for a single stateless endpoint. |
-| **Allowlist secrets manager** | Workers KV namespace (or Cloudflare's Secrets Store product) — see auth-design.md. | **Azure Key Vault** — the natural fit; a managed identity on the Function/Container App gets RBAC read access to the specific secret. |
-| **Push-wake metadata (APNs tokens)** | Workers KV namespace. | Azure Table Storage or another Key Vault secret/Cosmos DB item — small key-value need either way. |
-| **Pulumi state backend storage** | **Cloudflare R2** (S3-compatible) — see infrastructure-design.md. | **Azure Blob Storage** container — Pulumi has native `azblob://` backend support. |
-| **CI → cloud auth from GitHub Actions** | Long-lived **API token** stored as a GitHub secret (Cloudflare doesn't yet have a mainstream GitHub OIDC federation story at the time of writing — verify current support before implementing). | **OIDC workload identity federation** (`azure/login` action with a federated credential) — no long-lived cloud secret needs to sit in GitHub at all. This is a real advantage for Azure if minimizing long-lived credentials matters more than provider familiarity. |
-| **Operational overhead** | Very low — Workers/Durable Objects/KV are all fully managed, pay-per-use, no provisioning of compute. | Low, but Web PubSub + Function App + Key Vault is three managed services to provision and wire together instead of one coherent "Workers platform" — slightly more moving parts in the Pulumi program. |
-| **Cost at family scale** | Effectively free tier territory for a handful of users and low message volume. | Also cheap at this scale (Web PubSub and Functions both have generous free tiers), but has more separately-billed services. |
+| Auth API | **Azure Container Apps** | hosts the stateless `/auth/signin` endpoint (auth-design.md) — a plain container, scales to zero when idle |
+| Relay / room broker | **Azure Web PubSub** | a managed pub/sub-over-WebSocket service; its "group" concept maps directly onto "a room = a `familyId`" (sync-protocol-design.md) — connection management, group broadcast, and client auth are built in, no custom room-tracking code needed |
+| Allowlist secrets manager | **Azure Key Vault** | holds the allowlist (auth-design.md); a managed identity on the Container App gets RBAC read access to the specific secret |
 
-**Reading this table**: Cloudflare's Workers+Durable Objects pairing maps
-almost 1:1 onto "a room per family holding ephemeral connection state,"
-which is why it was the earlier default recommendation — it's one platform
-end-to-end. Azure Web PubSub is a legitimate, purpose-built equivalent for
-the relay specifically (arguably an even more direct fit, since it's
-*literally* a managed pub/sub-over-WebSocket product rather than a
-general-purpose stateful-compute primitive repurposed for the job), but
-pulling in Key Vault + Functions alongside it means three Azure services
-to provision/wire instead of Cloudflare's one platform. Azure's stronger
-OIDC story for CI is the other concrete differentiator. Neither is wrong;
-this is the full tradeoff for whichever gets picked when implementation
-starts (see implementation-guidance.md open questions).
+All three, plus the Pulumi state backend storage, are chosen and sized
+specifically to lean on Azure's **Always Free** tier wherever one exists —
+see "Always-free-tier bias" in infrastructure-design.md for the policy and
+exactly which pieces here do and don't have a true always-free SKU.
+
+If push-triggered wake (sync-protocol-design.md) is implemented, the small
+amount of per-member APNs-device-token metadata is a good fit for **Azure
+Cosmos DB's always-free tier** (a generous free RU/storage allowance,
+confirm current limits against Azure's pricing page at implementation
+time) rather than Table Storage, since Cosmos DB's free grant is itself an
+always-free offer and this is exactly the kind of small key-value data it
+exists for.
+
+### Why this shape, for the record
+Cloudflare (Workers + Durable Objects + KV) was seriously considered as
+the alternative — its Workers+Durable-Objects pairing maps almost 1:1
+onto "a room per family holding ephemeral connection state" as one
+coherent platform, and its one-platform operational simplicity was a real
+point in its favor. Azure was chosen instead; Azure Web PubSub is still a
+purpose-built, direct equivalent for the relay specifically (arguably an
+even more literal fit than Durable Objects, since it's *literally* a
+managed pub/sub-over-WebSocket product), and Azure's native GitHub OIDC
+workload identity federation (see infrastructure-design.md) means no
+long-lived cloud credential needs to sit in GitHub at all for CI — a real
+advantage over Cloudflare's less mature OIDC story at the time this
+comparison was made. The tradeoff accepted by choosing Azure: three
+separate managed services to provision and wire together (Container
+Apps + Web PubSub + Key Vault) instead of Cloudflare's one platform —
+more moving parts in the Pulumi program, deliberately accepted.
 
 ## What the backend is allowed to persist (and why it's not a violation)
 "No data stored in the cloud" (ARCHITECTURE.md) refers to **family

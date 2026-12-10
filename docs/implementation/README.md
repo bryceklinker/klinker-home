@@ -14,7 +14,7 @@ the user-facing behavior this doc is satisfying.
 | `ios-app-design.md` | iOS project layout, data model, weekly rollover, local persistence, logout wipe |
 | `sync-protocol-design.md` | WebSocket message envelope, merge rule, background wake strategy |
 | `auth-design.md` | Sign in with Apple flow, allowlist pipeline, relay token issuance |
-| `backend-relay-design.md` | Relay/auth API component shape, Cloudflare vs Azure comparison |
+| `backend-relay-design.md` | Relay/auth API component shape on Azure (Container Apps + Web PubSub + Key Vault) |
 | `infrastructure-design.md` | Pulumi IaC design, self-managed state backend, CI integration |
 | `implementation-guidance.md` | Prerequisites, build order, testing strategy, open questions |
 | `development-guidelines.md` | Linting, code-complexity thresholds, and separation-of-concerns rules (and why each exists) |

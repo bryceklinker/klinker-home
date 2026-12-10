@@ -12,12 +12,13 @@ the handoff checklist.
   Developer Program membership — required for Sign in with Apple and APNs
   capabilities. An App ID / Bundle ID with Sign in with Apple enabled, and
   (for push-triggered wake) Push Notifications + an APNs auth key (.p8).
-- **Backend/infra**: a Pulumi CLI install, and an account with whichever
-  cloud provider gets picked (Azure or Cloudflare — see
-  backend-relay-design.md's comparison and the open question below).
-  Note this piece has **no macOS dependency** — Pulumi, the cloud CLIs, and
-  the auth API/relay code can all be built and deployed from any machine
-  (including this one), unlike the iOS app.
+- **Backend/infra**: a Pulumi CLI install and an Azure subscription (an
+  Azure free account is sufficient to start — see
+  infrastructure-design.md's Always-free-tier policy), plus the Azure CLI
+  (`az login`) for the one-time state-storage bootstrap. Note this piece
+  has **no macOS dependency** — Pulumi, the Azure CLI, and the auth
+  API/relay code can all be built and deployed from any machine (including
+  this one), unlike the iOS app.
 - A GitHub repo secret `FAMILY_ALLOWED_EMAILS` holding the real family
   members' allowed email addresses, one per line (see auth-design.md)
   before the allowlist-publish workflow can run.
@@ -32,10 +33,9 @@ something executed in this session):
    `xcodebuild build`/`xcodebuild test` on every PR touching the app.
 3. **Infrastructure bootstrap + backend** (infrastructure-design.md,
    backend-relay-design.md): the one-time state-storage bootstrap, then the
-   Pulumi program for Key Vault/Web PubSub/Function App (Azure) or
-   Workers/Durable Objects/KV (Cloudflare), plus the `/auth/signin` endpoint
-   (auth-design.md) — deployable and testable with a real Apple ID before
-   wiring the client to it.
+   Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
+   plus the `/auth/signin` endpoint itself (auth-design.md) — deployable
+   and testable with a real Apple ID before wiring the client to it.
 4. **CI (infra)**: the Pulumi preview/up workflow and the allowlist-publish
    workflow (infrastructure-design.md, auth-design.md).
 5. **Sync integration** (sync-protocol-design.md): wire the local todo
@@ -55,10 +55,17 @@ or WebSocket code. Reserve slower integration-style tests (actual
 WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
 
 ## Open questions deferred to the implementer
-- **Azure vs Cloudflare, final pick.** Both are fully designed
-  (backend-relay-design.md's comparison table, infrastructure-design.md's
-  per-provider Pulumi shape) — this is a real open choice, not a gap, to be
-  settled before step 3 of the build order above.
+- **Cloud provider is decided: Azure**, Container Apps (auth API) + Web
+  PubSub (relay) + Key Vault (allowlist) — see backend-relay-design.md's
+  "Decision: Azure" section and infrastructure-design.md's Always-free-tier
+  policy. No longer open.
+- **Auth API language/runtime** for the Container App (Node/TypeScript,
+  C#, Go, Python — any container works) — genuinely open; pick whatever's
+  most comfortable, there's no constraint from Azure Container Apps itself.
+- **Azure Web PubSub Free (F1) scope** — confirm at implementation time
+  whether the always-free grant is per-resource (so `dev` and `prod` can
+  each get their own free instance, infrastructure-design.md's
+  "Environments" section) or scoped some other way.
 - **SwiftData vs Core Data** for local persistence — either satisfies
   ios-app-design.md; SwiftData is the modern default absent a reason to
   prefer Core Data.
@@ -81,7 +88,3 @@ WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
   (infrastructure-design.md) — manual CLI step vs. a tiny one-off script;
   deliberately left lightweight since it only ever runs once per
   environment.
-- **Cloudflare's current GitHub OIDC federation support** — re-verify at
-  implementation time; if it's matured, prefer it over a stored API token
-  for the infra-deploy workflow's resource-management credential
-  (infrastructure-design.md), matching what Azure already gets by default.
