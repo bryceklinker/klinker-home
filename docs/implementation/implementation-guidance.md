@@ -29,15 +29,23 @@ something executed in this session):
 1. **iOS app scaffold + local todo list** (ios-app-design.md) — no
    networking, no login. Get the data model, weekly rollover, and UI
    solid and unit-tested first; it's the foundation everything else syncs.
-2. **CI (iOS)**: GitHub Actions workflow on a `macos-latest` runner running
-   `xcodebuild build`/`xcodebuild test` on every PR touching the app.
-3. **Infrastructure bootstrap + backend** (infrastructure-design.md,
+2. **Infrastructure bootstrap + backend** (infrastructure-design.md,
    backend-relay-design.md): the one-time state-storage bootstrap, then the
    Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
    plus the `/auth/signin` endpoint itself (auth-design.md) — deployable
    and testable with a real Apple ID before wiring the client to it.
-4. **CI (infra)**: the Pulumi preview/up workflow and the allowlist-publish
-   workflow (infrastructure-design.md, auth-design.md).
+3. **Verification CI**: now that both stacks exist, write `scripts/verify.sh`
+   (see "Verification" below) and one GitHub Actions workflow on a single
+   `macos-latest` runner (it has Xcode already, and can run Bun too) that
+   installs Bun and calls `scripts/verify.sh` with no argument as the
+   required Lane 2 check on every PR — one workflow, one command, both
+   stacks, rather than a separate iOS workflow and a separate backend
+   workflow.
+4. **Infra deploy CI**: the Pulumi preview/up workflow and the
+   allowlist-publish workflow (infrastructure-design.md, auth-design.md)
+   — a different concern from verification (it touches real Azure
+   resources via OIDC), so its own workflow; doesn't need macOS, `ubuntu-latest`
+   is fine.
 5. **Sync integration** (sync-protocol-design.md): wire the local todo
    store to the relay — this is where the merge/reconciliation logic from
    step 1's tests gets exercised against the real network path, using the
@@ -53,6 +61,57 @@ pure Swift functions over plain data — write these as fast, plentiful unit
 tests first (classic TDD: red, green, refactor), independent of SwiftData
 or WebSocket code. Reserve slower integration-style tests (actual
 WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
+
+## Verification — one command across both stacks
+This repo is a mixed-language setup (Swift/SwiftUI for iOS,
+TypeScript/Bun for the backend and Pulumi — see backend-relay-design.md,
+infrastructure-design.md) — so there needs to be exactly **one command**
+that verifies the whole thing, rather than a different incantation per
+stack someone has to remember. That command is a single script,
+`scripts/verify.sh`, with one optional argument:
+
+```
+scripts/verify.sh              # runs everything, in order: format-check, lint, build, test
+scripts/verify.sh format-check # just the formatter check, both stacks
+scripts/verify.sh lint         # just lint, both stacks
+scripts/verify.sh build        # just build, both stacks
+scripts/verify.sh test         # just the unit suite, both stacks
+```
+
+One script with a subcommand, not four near-duplicate scripts — per
+`development-guidelines.md`'s own "least code that meets the criteria"
+principle, the dispatch logic (which stack to run what in) shouldn't be
+written twice.
+
+What each stage does, per stack:
+- **iOS** (only if `xcodebuild` is actually available — i.e. running on
+  macOS with Xcode): `swiftformat --lint`, `swiftlint`, `xcodebuild
+  build`, `xcodebuild test`.
+- **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
+  including this orchestration environment, unlike the iOS side):
+  `bun x prettier --check .`, `bun x eslint .`, `bun build ...`, `bun test`.
+
+**Graceful degradation, never a silent skip**: if a stack's toolchain
+isn't present (e.g. someone runs this on a non-macOS machine), that
+stack's checks are skipped with an explicit printed reason — never
+silently. The exit code reflects only the checks that actually ran, so a
+partial local run can still be useful, but CI (which always has both
+toolchains available — see the build order below) is where "did anything
+get silently skipped" can never be a question: CI's own run is the one
+that counts.
+
+This is the one command: `.craft-code.yml`'s `commands.build/test/lint/
+format_check` all point at `scripts/verify.sh <subcommand>`, CI's required
+Lane 2 check calls `scripts/verify.sh` with no argument, and
+`CONTRIBUTING.md`'s definition of done names it directly, so there's one
+thing to run and one thing to point at, not several.
+
+**Scope note**: `scripts/verify.sh` is itself Lane 2 (`CONTRIBUTING.md`) —
+it executes — so writing and testing the real script is implementation
+work for whoever starts building on the macOS machine, through the normal
+branch+PR+review flow, once there's an iOS project and a backend project
+for it to actually verify. This section is its documented contract, not
+the script itself.
 
 ## Open questions deferred to the implementer
 - **Cloud provider is decided: Azure**, Container Apps (auth API) + Web

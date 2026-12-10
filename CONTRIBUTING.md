@@ -77,6 +77,10 @@ to look:
   [`docs/implementation/development-guidelines.md`](docs/implementation/development-guidelines.md)
   respected, independent review passed, docs updated where applicable, CI
   green. "Works on my machine" is not done; green CI plus review is.
+  Running `scripts/verify.sh` locally (see
+  [`docs/implementation/implementation-guidance.md`](docs/implementation/implementation-guidance.md)'s
+  "Verification" section) before pushing is the single command that
+  mirrors CI's required check across both the iOS and backend stacks.
 - **Linting, code-complexity thresholds, and separation-of-concerns rules**
   — with the reasoning behind each — are specified in
   [`docs/implementation/development-guidelines.md`](docs/implementation/development-guidelines.md),

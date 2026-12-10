@@ -160,7 +160,8 @@ the rest of these docs already assume.
 
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2
-CI gate (`CONTRIBUTING.md`) once there's a project to lint — until
-implementation starts on the macOS machine, this doc is the agreed target
-configuration for whoever sets up SwiftLint/ESLint, not yet a running
-check.
+CI gate (`CONTRIBUTING.md`), run via the single `scripts/verify.sh lint`
+command (see `implementation-guidance.md`'s "Verification" section) rather
+than a different linter invocation per stack — until implementation
+starts on the macOS machine, this doc is the agreed target configuration
+for whoever sets up SwiftLint/ESLint, not yet a running check.

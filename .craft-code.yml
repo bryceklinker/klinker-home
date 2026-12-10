@@ -5,15 +5,15 @@
 #
 # This repo is pre-implementation (see
 # docs/implementation/implementation-guidance.md): no Xcode project, no
-# backend code, no build/test/lint commands exist yet, and this
-# environment has no macOS toolchain to create or run them. Filling in
-# commands.* / acceptance_env.* now would mean inventing commands that
-# don't work, which is worse than leaving them unset -- a stale
-# conventions file is worse than none, because the craft-code skills
-# trust it. Whoever starts real implementation on the macOS machine
-# should fill in the commented-out sections below as those commands come
-# to exist, in the same change that creates them (per CONTRIBUTING.md's
-# "keep docs in sync with the same PR" rule).
+# backend code, no scripts/verify.sh, and this environment has no macOS
+# toolchain to create or run any of it. Filling in commands.* /
+# acceptance_env.* now would mean inventing commands that don't work,
+# which is worse than leaving them unset -- a stale conventions file is
+# worse than none, because the craft-code skills trust it. Whoever
+# starts real implementation on the macOS machine should fill in the
+# commented-out sections below as those commands come to exist, in the
+# same change that creates them (per CONTRIBUTING.md's "keep docs in
+# sync with the same PR" rule).
 
 stack: [swift, typescript]  # iOS app: Swift/SwiftUI. Backend + Pulumi
                              # program: TypeScript on Bun (decided -- see
@@ -22,8 +22,7 @@ stack: [swift, typescript]  # iOS app: Swift/SwiftUI. Backend + Pulumi
 
 package_manager: bun  # for the backend/Pulumi (TypeScript) side. The iOS
                        # side uses Xcode's own build system, not a package
-                       # manager in this sense -- see the commented-out
-                       # iOS commands below.
+                       # manager in this sense.
 
 git:
   main_branch: main
@@ -36,26 +35,15 @@ paths:
   plans:  docs/implementation
   design: docs/implementation
 
+# One command, both stacks (Swift + TypeScript/Bun) -- see
+# docs/implementation/implementation-guidance.md's "Verification" section
+# for the full contract (what each subcommand runs per stack, and the
+# graceful-degradation rule when a toolchain is missing locally).
 # commands:
-#   # iOS (Swift/SwiftUI) -- see docs/implementation/implementation-guidance.md
-#   build:        # xcodebuild build ... once the Xcode project exists
-#   test:         # xcodebuild test ... -- the fast, in-process unit suite
-#                 #   (the merge rule / weekly rollover tests, see
-#                 #   docs/implementation/development-guidelines.md)
-#   run:          # how to launch the app in the simulator for manual/
-#                 #   acceptance exercise
-#   lint:         # swiftlint
-#   format_check: # swiftformat --lint (or equivalent)
-#
-#   # Backend/Pulumi (TypeScript on Bun) -- see
-#   # docs/implementation/infrastructure-design.md's "Container image and
-#   # registry" once the project exists:
-#   #   install:      bun install
-#   #   build:        bun build ./src/index.ts --outdir dist   (or `bun run build`)
-#   #   test:         bun test
-#   #   run:          bun run start
-#   #   lint:         bun x eslint .
-#   #   format_check: bun x prettier --check .
+#   build:        scripts/verify.sh build
+#   test:         scripts/verify.sh test
+#   lint:         scripts/verify.sh lint
+#   format_check: scripts/verify.sh format-check
 #
 # acceptance_env:
 #   # This app's "acceptance environment" is unusual: there's no database

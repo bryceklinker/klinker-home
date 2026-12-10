@@ -99,7 +99,13 @@ tag and is given pull credentials (a GitHub PAT scoped to `read:packages`,
 stored in Key Vault or as a Container App secret) to fetch it.
 
 ## CI integration (GitHub Actions)
-Two separate concerns, two workflows (design only — not written here):
+This covers deploy-related CI only. The PR-time verification gate (build/
+lint/test across both the iOS and backend stacks via the single
+`scripts/verify.sh` command) is a separate, cross-stack concern — see
+implementation-guidance.md's "Verification" section.
+
+Two separate deploy concerns, two workflows (design only — not written
+here):
 
 1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS`
    GitHub secret (a flat newline-separated list of allowed emails) and
