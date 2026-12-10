@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createEnvSigningKeyProvider } from "../../src/adapters/envSigningKeyProvider";
+import { createEnvSigningKeyProvider } from "./envSigningKeyProvider";
 
 describe("createEnvSigningKeyProvider", () => {
   it("returns the configured key material as bytes", async () => {

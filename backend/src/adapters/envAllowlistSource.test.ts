@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createEnvAllowlistSource } from "../../src/adapters/envAllowlistSource";
+import { createEnvAllowlistSource } from "./envAllowlistSource";
 
 describe("createEnvAllowlistSource", () => {
   it("allows an email present (case-insensitively) in FAMILY_ALLOWED_EMAILS", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createAppleJwksHttpClient } from "../../src/adapters/appleJwksHttpClient";
+import { createAppleJwksHttpClient } from "./appleJwksHttpClient";
 
 const SAMPLE_JWKS = { keys: [{ kid: "k1", kty: "RSA", alg: "RS256", use: "sig" }] };
 

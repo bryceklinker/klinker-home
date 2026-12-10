@@ -1,10 +1,10 @@
 import { describe, expect, it, beforeAll } from "bun:test";
 import { SignJWT, exportJWK, generateKeyPair, jwtVerify } from "jose";
 import type { JSONWebKeySet, KeyLike } from "jose";
-import { createSigninHandler } from "../../src/adapters/signinRoute";
-import type { AppleJwksClient } from "../../src/ports/AppleJwksClient";
-import type { AllowlistSource } from "../../src/ports/AllowlistSource";
-import type { SigningKeyProvider } from "../../src/ports/SigningKeyProvider";
+import { createSigninHandler } from "./signinRoute";
+import type { AppleJwksClient } from "../ports/AppleJwksClient";
+import type { AllowlistSource } from "../ports/AllowlistSource";
+import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
 
 const ISSUER = "https://appleid.apple.com";
 const AUDIENCE = "com.example.family-sync";

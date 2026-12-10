@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isEmailAllowed, parseAllowlist } from "../../src/domain/allowlist";
+import { isEmailAllowed, parseAllowlist } from "./allowlist";
 
 describe("parseAllowlist", () => {
   it("splits newline-separated entries", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createApp } from "../src/app";
+import { createApp } from "./app";
 
 function request(method: string, path: string): Request {
   return new Request(`https://auth.example.com${path}`, { method });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { normalizeEmail } from "../../src/domain/email";
+import { normalizeEmail } from "./email";
 
 describe("normalizeEmail", () => {
   it("lowercases the email", () => {

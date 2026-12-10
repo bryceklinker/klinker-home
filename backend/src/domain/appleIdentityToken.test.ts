@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeAll } from "bun:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import type { JSONWebKeySet, KeyLike } from "jose";
-import { verifyAppleIdentityToken } from "../../src/domain/appleIdentityToken";
+import { verifyAppleIdentityToken } from "./appleIdentityToken";
 
 const ISSUER = "https://appleid.apple.com";
 const AUDIENCE = "com.example.family-sync";
