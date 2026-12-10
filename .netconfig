@@ -1,4 +1,0 @@
-[ReportGenerator]
-reports = "test-results/*/coverage.cobertura.xml"
-targetdir = "coveragereport"
-reporttypes = "Html_Dark;Badges"
