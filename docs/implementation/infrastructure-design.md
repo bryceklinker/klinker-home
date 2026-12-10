@@ -61,21 +61,36 @@ infrastructure. Resolve this with a tiny one-time bootstrap step that is
   tracked going forward too — not required, but tidy.
 
 ## Pulumi program shape
-One Pulumi project/stack per environment (e.g. `dev`, `prod`), language
-choice left to the implementer (any Pulumi-supported language works; pick
-whatever the auth API's own language is, to keep one toolchain). Resources
-it manages (see backend-relay-design.md for what each is *for*, and the
-Always-free-tier table above for the SKU each should request):
+One Pulumi project/stack per environment (e.g. `dev`, `prod`), written in
+**TypeScript** — matching the auth API's own language (decided by its
+Bun runtime, backend-relay-design.md), so the backend+infra side is one
+toolchain rather than two. Resources it manages (see backend-relay-design.md
+for what each is *for*, and the Always-free-tier table above for the SKU
+each should request):
 
 - Resource Group
 - Key Vault (standard SKU — no free SKU exists, see above) + RBAC granting
   the Container App's managed identity read access to the allowlist secret
 - Azure Web PubSub service, **Free (F1) SKU**, + hub configuration
-- Container Apps Environment + Container App (the auth API), `minReplicas:
-  0`, with its managed identity wired to Key Vault
+- Container Apps Environment + Container App (the auth API) running the
+  Bun-based image (see "Container image and registry" below),
+  `minReplicas: 0`, with its managed identity wired to Key Vault
 - (Optional) Cosmos DB account, always-free tier, if push-wake device
   tokens are implemented
 - (The bootstrap Storage Account/container, optionally imported per above)
+
+## Container image and registry
+The auth API's Dockerfile bases on an official **Bun** image (e.g.
+`oven/bun`) — a plain Bun HTTP server, no framework needed for one small
+stateless endpoint. The built image is pushed to **GitHub Container
+Registry (`ghcr.io`)**, not Azure Container Registry: ACR has no
+always-free SKU (another "no free option" case like Key Vault/Storage in
+the table above), while GHCR is already free for this repo within
+GitHub's own limits and keeps the registry in the same place as the CI
+that builds it. The infra-deploy workflow (below) builds and pushes the
+image, then Pulumi's Container App resource references the `ghcr.io` image
+tag and is given pull credentials (a GitHub PAT scoped to `read:packages`,
+stored in Key Vault or as a Container App secret) to fetch it.
 
 ## CI integration (GitHub Actions)
 Two separate concerns, two workflows (design only — not written here):
@@ -84,12 +99,15 @@ Two separate concerns, two workflows (design only — not written here):
    GitHub secret (a flat newline-separated list of allowed emails) and
    writes it into Key Vault, independent of infra changes. Triggered
    manually (`workflow_dispatch`) whenever membership changes.
-2. **Infra deploy** — on changes to the Pulumi program: `pulumi preview` on
-   pull requests (so a plan is visible before merge), `pulumi up` on merge
-   to the base branch. Needs two kinds of cloud access, both via **OIDC
-   workload identity federation** (`azure/login` with a federated
-   credential tied to this GitHub repo/workflow) rather than a long-lived
-   Azure secret stored in GitHub:
+2. **Infra deploy** — on changes to the auth API code or the Pulumi
+   program: build the Bun image and push it to `ghcr.io` (using the
+   workflow's own `GITHUB_TOKEN`, no extra credential needed for a same-repo
+   registry push), then `pulumi preview` on pull requests (so a plan is
+   visible before merge) and `pulumi up` on merge to the base branch. Pulumi
+   itself needs two kinds of Azure access, both via **OIDC workload
+   identity federation** (`azure/login` with a federated credential tied to
+   this GitHub repo/workflow) rather than a long-lived Azure secret stored
+   in GitHub:
    - Credentials to **log in to the state backend** (the storage account).
    - Credentials to **manage the actual resources** the stack declares.
 

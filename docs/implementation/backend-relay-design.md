@@ -18,7 +18,7 @@ Azure is the chosen cloud provider. The backend is three Azure services:
 
 | Piece | Service | Role |
 |---|---|---|
-| Auth API | **Azure Container Apps** | hosts the stateless `/auth/signin` endpoint (auth-design.md) — a plain container, scales to zero when idle |
+| Auth API | **Azure Container Apps**, running a **Bun**-based container | hosts the stateless `/auth/signin` endpoint (auth-design.md) — a plain container, scales to zero when idle. Bun as the runtime decides the auth API's language is TypeScript/JavaScript, which in turn is why Pulumi's own program also uses TypeScript (infrastructure-design.md) — one toolchain for the whole backend+infra side. |
 | Relay / room broker | **Azure Web PubSub** | a managed pub/sub-over-WebSocket service; its "group" concept maps directly onto "a room = a `familyId`" (sync-protocol-design.md) — connection management, group broadcast, and client auth are built in, no custom room-tracking code needed |
 | Allowlist secrets manager | **Azure Key Vault** | holds the allowlist (auth-design.md); a managed identity on the Container App gets RBAC read access to the specific secret |
 

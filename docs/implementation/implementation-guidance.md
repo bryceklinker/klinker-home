@@ -59,9 +59,13 @@ WebSocket round-trip, actual SwiftData store) for a thinner layer on top.
   PubSub (relay) + Key Vault (allowlist) — see backend-relay-design.md's
   "Decision: Azure" section and infrastructure-design.md's Always-free-tier
   policy. No longer open.
-- **Auth API language/runtime** for the Container App (Node/TypeScript,
-  C#, Go, Python — any container works) — genuinely open; pick whatever's
-  most comfortable, there's no constraint from Azure Container Apps itself.
+- **Auth API language/runtime is decided: Bun** (TypeScript/JavaScript)
+  as the Container App's base image — see backend-relay-design.md's
+  "Decision: Azure" table. This is also why Pulumi's own program uses
+  TypeScript (infrastructure-design.md) and the container registry is
+  GitHub Container Registry rather than Azure Container Registry
+  (infrastructure-design.md's "Container image and registry"). No longer
+  open.
 - **Azure Web PubSub Free (F1) scope** — confirm at implementation time
   whether the always-free grant is per-resource (so `dev` and `prod` can
   each get their own free instance, infrastructure-design.md's

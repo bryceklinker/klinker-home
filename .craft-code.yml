@@ -15,11 +15,15 @@
 # to exist, in the same change that creates them (per CONTRIBUTING.md's
 # "keep docs in sync with the same PR" rule).
 
-stack: [swift]  # the iOS app's stack is decided (Swift/SwiftUI). The
-                # backend runs on Azure Container Apps (any container
-                # works), but its language/runtime is still an open
-                # question -- see
-                # docs/implementation/implementation-guidance.md
+stack: [swift, typescript]  # iOS app: Swift/SwiftUI. Backend + Pulumi
+                             # program: TypeScript on Bun (decided -- see
+                             # docs/implementation/backend-relay-design.md
+                             # and infrastructure-design.md)
+
+package_manager: bun  # for the backend/Pulumi (TypeScript) side. The iOS
+                       # side uses Xcode's own build system, not a package
+                       # manager in this sense -- see the commented-out
+                       # iOS commands below.
 
 git:
   main_branch: main
@@ -33,18 +37,25 @@ paths:
   design: docs/implementation
 
 # commands:
-#   install:      # e.g. none for a pure SwiftUI app, or whatever the
-#                 #   backend's package manager uses
+#   # iOS (Swift/SwiftUI) -- see docs/implementation/implementation-guidance.md
 #   build:        # xcodebuild build ... once the Xcode project exists
-#                 #   (docs/implementation/implementation-guidance.md)
 #   test:         # xcodebuild test ... -- the fast, in-process unit suite
 #                 #   (the merge rule / weekly rollover tests, see
 #                 #   docs/implementation/development-guidelines.md)
 #   run:          # how to launch the app in the simulator for manual/
 #                 #   acceptance exercise
-#   lint:         # swiftlint (iOS) / the backend's linter -- see
-#                 #   docs/implementation/development-guidelines.md
+#   lint:         # swiftlint
 #   format_check: # swiftformat --lint (or equivalent)
+#
+#   # Backend/Pulumi (TypeScript on Bun) -- see
+#   # docs/implementation/infrastructure-design.md's "Container image and
+#   # registry" once the project exists:
+#   #   install:      bun install
+#   #   build:        bun build ./src/index.ts --outdir dist   (or `bun run build`)
+#   #   test:         bun test
+#   #   run:          bun run start
+#   #   lint:         bun x eslint .
+#   #   format_check: bun x prettier --check .
 #
 # acceptance_env:
 #   # This app's "acceptance environment" is unusual: there's no database

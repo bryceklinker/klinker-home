@@ -44,10 +44,12 @@ Every language surface in this repo gets a linter wired into CI as a Lane
 same as it can't merge with a failing test:
 - **iOS/Swift**: SwiftLint, with the complexity rules below enabled (not
   just the default style rules).
-- **Backend / Pulumi / CI helper scripts** (whatever language gets
-  picked — see `infrastructure-design.md`'s open questions): ESLint (if
-  TypeScript, the likely default) or the equivalent for whatever language
-  is chosen, with an equivalent complexity ruleset enabled.
+- **Backend (Bun/TypeScript) and Pulumi (also TypeScript, see
+  `infrastructure-design.md`)**: ESLint with `typescript-eslint`'s
+  complexity-aware rules enabled (`complexity`, `max-lines-per-function`,
+  `max-depth`, `max-params`), run via `bun x eslint` — no separate Node
+  install needed since Bun provides its own JS/TS runtime and package
+  manager.
 
 **Why a linter and not just a style guide:** a human reviewer's attention
 is the scarcest resource in Lane 2's review step (`CONTRIBUTING.md`).
