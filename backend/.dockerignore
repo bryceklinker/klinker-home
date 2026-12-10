@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+node_modules
+dist
+test
+*.md
+.prettierrc.json
+eslint.config.js
