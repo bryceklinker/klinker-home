@@ -1,5 +1,12 @@
 # Family Sync — Project Foundation
 
+> **Scope note:** this repository currently contains design, architecture,
+> and implementation guidance only. The orchestration environment used to
+> write these docs is Linux and cannot build or run an iOS app — all actual
+> implementation happens on a separate macOS machine. Nothing here is a
+> build/CI/code deliverable yet; see `docs/implementation-guidance.md` for
+> the handoff checklist.
+
 ## Vision
 A private, family-only iOS app that keeps shared data in sync across every
 family member's iPhone. The first feature is a shared todo list; later
@@ -15,63 +22,34 @@ features reuse the same sync/auth foundation.
 - Native Swift + SwiftUI (not React Native/Flutter): deepest, least-friction
   access to background processing, Network framework, Keychain, and Sign in
   with Apple — the primitives this app is built on.
-- Each phone keeps a full local copy of the synced data, persisted on-device
-  (e.g. SwiftData/Core Data or a lightweight on-disk store).
+- Each phone keeps a full local copy of the synced data, persisted on-device.
+- → Full design: [`docs/ios-app-design.md`](docs/ios-app-design.md)
 
 ## Peer-to-Peer Sync Model
-- Phones publish/subscribe to changes via background processing. When one
-  family member changes data, their phone publishes the change; other
-  phones' background tasks pick it up and apply it.
-- The cloud component is a **stateless pass-through relay only**:
-  - It forwards a published update to whichever peers are connected at that
-    moment.
-  - It **never persists or stores message content**, even briefly — by
-    explicit choice, prioritizing privacy over guaranteed delivery.
-  - Accepted tradeoff: if a peer isn't connected when an update is
-    published, it will not receive that specific update after the fact.
-    To compensate, every phone performs a **full-state reconciliation**
-    handshake each time it (re)connects to the relay — diffing its local
-    copy against whichever peers are currently reachable — rather than
-    relying solely on live pushed deltas.
+- Phones publish/subscribe to changes via background processing.
+- The cloud component is a **stateless pass-through relay only** — it never
+  persists or stores message content, even briefly (explicit
+  privacy-over-delivery-guarantee choice). Full-state reconciliation on
+  every (re)connect compensates for peers that were offline when a change
+  was published.
+- → Full protocol design: [`docs/sync-protocol-design.md`](docs/sync-protocol-design.md)
 
 ## Auth
-- Sign in with Apple is the only login method.
-- A small cloud auth API verifies the Apple identity token, then checks it
-  against an admin-controlled allowlist of specific family members.
-- Anyone not on the allowlist gets **zero data** — no partial response, no
-  explanation of why, just a flat rejection.
+- Sign in with Apple only, checked against an admin-controlled allowlist.
+  Anyone not on the allowlist gets zero data, with no explanation.
+- → Full design: [`docs/auth-design.md`](docs/auth-design.md)
 
 ## Backend
-- Deliberately minimal and low-ops; it is a relay/auth intermediary, not a
-  data store — no todo content is ever persisted server-side.
-- Shape: (a) a Sign-in-with-Apple token verification + allowlist-check auth
-  endpoint, and (b) a WebSocket-style connection broker that relays
-  publish/subscribe messages between currently-connected peers.
-- Hosting: minimal footprint sized for a handful of users; exact provider to
-  be finalized during backend design, no strong preference from the owner.
+- Minimal, low-ops; an intermediary, never a data store for family content.
+- → Full design: [`docs/backend-relay-design.md`](docs/backend-relay-design.md)
 
 ## Logout Behavior
-- Logging out wipes, immediately and completely, on that device:
-  - All locally synced todo data.
-  - Cached credentials / Keychain items.
-  - Any relay connection/session state.
+- Logging out wipes, immediately and completely, on that device: all
+  locally synced todo data, cached credentials/Keychain items, and any
+  relay connection/session state. See `docs/ios-app-design.md`.
 
-## Build & Verification Constraint (important)
-- The orchestration/dev environment here is **Linux** — there is no local
-  Xcode/macOS toolchain to compile or run the SwiftUI app directly in this
-  environment.
-- Therefore CI must run on a **macOS GitHub Actions runner** (`macos-latest`)
-  running `xcodebuild build`/`xcodebuild test` as the authoritative build
-  and test gate for every PR touching the iOS app. "Green" means green CI,
-  not a local build — this CI workflow is itself an early deliverable.
-
-## Roadmap (first slice)
-1. iOS app scaffold: Xcode project + SwiftUI, local-only todo list (weekly
-   recurring + ad-hoc), local persistence — no sync/auth yet.
-2. CI: GitHub Actions workflow on `macos-latest` building and testing the
-   Xcode project on every PR.
-3. Backend: Sign-in-with-Apple verification + allowlist-check auth API.
-4. Backend: pass-through relay (no persistence) for publish/subscribe.
-5. Sync integration: wire the local todo store to the relay via background
-   publish/subscribe, with full-state reconciliation on connect.
-6. Logout wipe: full local-data teardown on sign-out.
+## Handoff / Implementation
+All build order, prerequisites, testing strategy, and open questions
+deliberately deferred from these design docs live in
+[`docs/implementation-guidance.md`](docs/implementation-guidance.md) — read
+that first when picking this up on the macOS machine.
