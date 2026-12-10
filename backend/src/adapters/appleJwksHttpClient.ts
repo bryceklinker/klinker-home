@@ -7,7 +7,6 @@ const DEFAULT_MAX_AGE_SECONDS = 60;
 type CachedJwks = { jwks: JSONWebKeySet; expiresAt: number };
 
 export function createAppleJwksHttpClient(
-  fetchFn: typeof fetch = fetch,
   clock: () => Date = () => new Date(),
 ): AppleJwksClient {
   let cached: CachedJwks | null = null;
@@ -16,17 +15,14 @@ export function createAppleJwksHttpClient(
     async fetchJwks(): Promise<JSONWebKeySet> {
       const now = clock().getTime();
       if (cached && now < cached.expiresAt) return cached.jwks;
-      cached = await fetchAndCache(fetchFn, clock);
+      cached = await fetchAndCache(clock);
       return cached.jwks;
     },
   };
 }
 
-async function fetchAndCache(
-  fetchFn: typeof fetch,
-  clock: () => Date,
-): Promise<CachedJwks> {
-  const response = await fetchFn(APPLE_JWKS_URL);
+async function fetchAndCache(clock: () => Date): Promise<CachedJwks> {
+  const response = await fetch(APPLE_JWKS_URL);
   if (!response.ok) {
     throw new Error(`Failed to fetch Apple JWKS: ${response.status}`);
   }
