@@ -38,3 +38,8 @@ Feature: Seeing who did what
     Given a family member has signed out and their device's local data was wiped
     When they sign back in and at least one other family member is online
     Then they, and everyone else, see their same name and picture as before
+
+  Scenario: Someone else's next login is what resyncs your view of them
+    Given "Mom" changed her profile picture while I was offline
+    When "Mom" later logs in again while I happen to be online
+    Then I see her current picture, even though I never saw the original change

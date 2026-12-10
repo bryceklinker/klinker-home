@@ -238,36 +238,48 @@ sync-protocol-design.md's "Recovering your own profile after a re-login")
 are encountered again.
 
 ## Default avatar generation (on-device, per the feature request)
-On login, if this device doesn't already have an avatar for its own
-`sub` (either never set, or not yet recovered via `full_state` — see
-sync-protocol-design.md), generate one locally and publish it as a
-`profile` event, same path as the display name:
-1. **`Domain/AvatarPlan.swift` (pure, unit-testable)**: given a
-   `displayName` and a `sub`, compute the initials (first letter of the
-   first word and first letter of the last word, uppercased; a single
-   word → just its first letter) and a background-color index
-   deterministically from a hash of `sub` (so the same person always
-   gets the same color on every device, zero coordination needed — the
-   same pattern already used for the deterministic instance IDs above).
-   If no `displayName` is known at all yet (the one genuinely unresolved
-   edge case — see sync-protocol-design.md), fall back to the first
-   letter of the allowlisted email as a last resort, and regenerate
-   properly once a real name resolves.
-2. **`Rendering/AvatarRenderer.swift` (SwiftUI, not unit-tested the same
-   way)**: take that `(initials, colorIndex)` plan and render it as a
-   SwiftUI view (a `Circle`/`RoundedRectangle` fill plus centered
-   `Text`), rasterize with `ImageRenderer` (iOS 16+) at a fixed 128x128
-   pixel output, and compress to JPEG — this is genuinely on-device
-   generation, not a server-rendered image, per the feature request.
-3. Store the result locally and publish a `profile` event carrying it,
-   exactly like a display-name-only update. Leave `isCustomAvatar =
-   false`.
+This hooks into "Connection lifecycle" step 5 in sync-protocol-design.md
+— every login publishes a `profile` event unconditionally, and
+generating a default avatar (when one isn't already known) is what makes
+sure that publish always has something to send:
+
+1. First, let step 4's `full_state` merge run its course (it may recover
+   an existing name/avatar for this `sub` from a peer — see "Recovering
+   your own profile after a re-login," sync-protocol-design.md).
+2. **Only if still no avatar is known locally for this `sub` after
+   that**, generate the default:
+   - **`Domain/AvatarPlan.swift` (pure, unit-testable)**: given whatever
+     `displayName` is now known and the `sub`, compute the initials
+     (first letter of the first word and first letter of the last word,
+     uppercased; a single word → just its first letter) and a
+     background-color index deterministically from a hash of `sub` (so
+     the same person always gets the same color on every device, zero
+     coordination needed — the same pattern already used for the
+     deterministic instance IDs above). If no `displayName` is known at
+     all yet (the one genuinely unresolved edge case — see
+     sync-protocol-design.md), fall back to the first letter of the
+     allowlisted email as a last resort, and regenerate properly once a
+     real name resolves.
+   - **`Rendering/AvatarRenderer.swift` (SwiftUI, not unit-tested the
+     same way)**: take that `(initials, colorIndex)` plan and render it
+     as a SwiftUI view (a `Circle`/`RoundedRectangle` fill plus centered
+     `Text`), rasterize with `ImageRenderer` (iOS 16+) at a fixed 128x128
+     pixel output, and compress to JPEG — this is genuinely on-device
+     generation, not a server-rendered image, per the feature request.
+   - Store the result locally, with `isCustomAvatar = false`.
+3. **Either way** — just-generated, just-recovered, or already stored
+   from a session that was never logged out — step 5's publish always
+   goes out carrying whatever is now locally known. If an avatar was
+   *already* stored locally before this login even started (the device
+   was never wiped), nothing in steps 1–2 changes it; it still gets
+   published again in step 3, exactly as-is, so any peer who missed it
+   before can resync.
 
 **Changing to a custom picture** later: the user picks/crops a photo,
 it's resized/compressed to the same 128x128 JPEG target (see
 sync-protocol-design.md's "Avatar payload size"), stored locally, synced
 via the same `profile` event, and `isCustomAvatar` is set to `true` —
-which is what stops step 1 above from ever silently regenerating over it
+which is what stops step 2 above from ever silently regenerating over it
 if the display name changes later.
 
 ## Keychain / logout wipe

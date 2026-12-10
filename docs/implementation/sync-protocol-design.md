@@ -73,12 +73,29 @@ explanation").
    `profiles` alike — using the merge rule below (including, notably,
    recovering its own profile entry if it doesn't already have one; see
    "Recovering your own profile after a re-login" below).
-5. While connected, the client sends `publish` whenever the user changes
-   data, and applies any `publish` it receives from other peers using the
-   same merge rule.
-6. App-level ping/pong every ~30s to detect a dead connection quickly;
+5. **Every login publishes a `profile` event for yourself, unconditionally**
+   — this is the step after the `full_state` merge settles, and it always
+   runs, whether or not anything about your profile actually changed:
+   - If a `displayName`/`avatar` for your own `sub` is already known
+     locally at this point (either it survived from before, because this
+     device was never logged out, or it was just recovered from a peer's
+     `full_state` in step 4), publish it again as-is. Re-publishing
+     something unchanged is deliberate, not wasted effort — it's what
+     lets any peer who was offline for a while resync against your
+     current profile without needing a separate "did anything change"
+     check on either side.
+   - If no avatar is known yet even after step 4's recovery attempt (a
+     genuinely new identity, or step 4 found nothing to recover),
+     generate the default initials avatar now (ios-app-design.md's
+     "Default avatar generation"), store it locally, and publish that.
+   - Either way, this step always ends with exactly one `profile` publish
+     per login, carrying whatever is now the locally-known truth.
+6. While connected, the client sends `publish` whenever the user changes
+   todo/template data, and applies any `publish` it receives from other
+   peers using the same merge rule.
+7. App-level ping/pong every ~30s to detect a dead connection quickly;
    reconnect with backoff on drop.
-7. On logout, disconnect immediately (see ios-app-design.md wipe routine).
+8. On logout, disconnect immediately (see ios-app-design.md wipe routine).
 
 `todoItems`/`recurringTemplates` are both optional and independent — a
 `publish` only needs to include whichever changed (e.g. checking off a
@@ -136,10 +153,12 @@ resolution as everything else. One merge rule for all three tables is
 also simpler than maintaining a special case for profiles, which is its
 own small win.
 
-Re-broadcast your own `profile` event on every connect (not just the
-first time you learn your own name/avatar) so peers who were offline for
-the original capture still resolve it eventually, same spirit as
-`request_full_state`/`full_state` for todo items.
+Exactly when and how often you (re-)publish your own `profile` event is
+specified precisely in "Connection lifecycle" step 5 above — the short
+version is: every single login, unconditionally, whether or not anything
+changed, so peers who were offline for an earlier capture still resolve
+it eventually, same spirit as `request_full_state`/`full_state` for todo
+items.
 
 ## Recovering your own profile after a re-login
 Sign in with Apple only hands the app `fullName` on a person's *very
