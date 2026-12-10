@@ -27,19 +27,26 @@ import { afterAll, afterEach, beforeAll } from "bun:test";
  */
 type HttpOrWebSocketInterceptor = Interceptor<HttpRequestEventMap | WebSocketEventMap>;
 
+// InterceptorSource's type declares interceptors as
+// Interceptor<HttpRequestEventMap | WebSocketEventMap>, but FetchInterceptor
+// is concretely typed as Interceptor<HttpRequestEventMap>. TypeScript's
+// generic classes are invariant where private fields depend on the type
+// parameter, so the narrower instantiation isn't assignable to the wider
+// one even though it's a safe subtype at runtime — hence the cast.
+function createBrowserFetchInterceptor(): HttpOrWebSocketInterceptor {
+  return new FetchInterceptor() as unknown as HttpOrWebSocketInterceptor;
+}
+
 function setupServerForBun(...initialHandlers: RequestHandler[]) {
   const handlersController = new AsyncHandlersController(initialHandlers);
-  // InterceptorSource's type declares interceptors as
-  // Interceptor<HttpRequestEventMap | WebSocketEventMap>, but FetchInterceptor
-  // is concretely typed as Interceptor<HttpRequestEventMap>. TypeScript's
-  // generic classes are invariant where private fields depend on the type
-  // parameter, so the narrower instantiation isn't assignable to the wider
-  // one even though it's a safe subtype at runtime — hence the cast.
-  const interceptors = [new FetchInterceptor() as unknown as HttpOrWebSocketInterceptor];
   const network = defineNetwork({
-    sources: [new InterceptorSource({ interceptors })],
+    sources: [new InterceptorSource({ interceptors: [createBrowserFetchInterceptor()] })],
     handlers: handlersController,
     context: { quiet: true },
+    // Several tests (e.g. app.test.ts) intentionally hit a real local server
+    // with no registered mock handler -- that's expected passthrough, not a
+    // miss worth warning about on every request.
+    onUnhandledFrame: "bypass",
   });
   return {
     listen: () => network.enable(),
