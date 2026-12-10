@@ -80,6 +80,12 @@ each should request):
 - (The bootstrap Storage Account/container, optionally imported per above)
 
 ## Container image and registry
+See `container-image-security.md` for the non-negotiable build/runtime
+security rules (non-root user, no Docker socket, no privileged mode,
+multi-stage builds, pinned base image, no baked-in secrets, image
+scanning in CI) every Dockerfile in this repo follows, starting with this
+one.
+
 The auth API's Dockerfile bases on an official **Bun** image (e.g.
 `oven/bun`) — a plain Bun HTTP server, no framework needed for one small
 stateless endpoint. The built image is pushed to **GitHub Container

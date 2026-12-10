@@ -21,6 +21,9 @@ Covers anything with a runtime or execution surface:
 - Application source code and tests (the iOS app, any backend service code).
 - CI/CD pipeline definitions (GitHub Actions workflow YAML).
 - Infrastructure-as-code (the Pulumi program).
+- Dockerfiles / container image definitions — see
+  `docs/implementation/container-image-security.md` for the security
+  rules these always follow.
 - Scripts that actually get executed (shell scripts, admin CLIs/tooling).
 - Configuration that changes real runtime/deploy behavior (env files,
   deploy configs) — as opposed to an example shown inside a doc.

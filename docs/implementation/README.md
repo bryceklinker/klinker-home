@@ -18,3 +18,4 @@ the user-facing behavior this doc is satisfying.
 | `infrastructure-design.md` | Pulumi IaC design, self-managed state backend, CI integration |
 | `implementation-guidance.md` | Prerequisites, build order, testing strategy, open questions |
 | `development-guidelines.md` | Linting, code-complexity thresholds, and separation-of-concerns rules (and why each exists) |
+| `container-image-security.md` | Docker image build/runtime security rules (non-root user, no Docker socket, no privileged mode, multi-stage builds, etc.) and why each exists |

@@ -5,7 +5,10 @@
 > See [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for *when* a change needs
 > a PR; this doc is about what "good" looks like once you're writing the
 > code itself, for any Lane 2 change in any language in this repo (Swift,
-> the backend's language, Pulumi's language, CI scripts).
+> the backend's language, Pulumi's language, CI scripts). For how a
+> *Docker image* specifically should be built and run, see
+> [`container-image-security.md`](container-image-security.md) -- a related
+> but distinct set of rules (image/runtime hardening, not code shape).
 
 These rules exist for one concrete reason that keeps coming up elsewhere
 in this repo's own docs: `implementation-guidance.md`'s testing strategy
