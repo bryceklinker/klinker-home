@@ -56,3 +56,8 @@ All build order, prerequisites, testing strategy, and open questions live
 in
 [`docs/implementation/implementation-guidance.md`](docs/implementation/implementation-guidance.md)
 — read that first when picking this up on the macOS machine.
+
+## Change workflow
+Docs vs. code/infra changes follow different rules (direct-to-main for
+docs, always branch+PR+review for anything with a runtime surface) — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
