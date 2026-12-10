@@ -71,7 +71,14 @@ envelope verbatim to every *other* connection currently in that same room
 (or, for `full_state`, optionally only back to the requester — either
 works since recipients just merge, and merging your own echo is a no-op).
 The relay reads only the envelope's `type` field to decide routing — it
-never parses or stores `payload`.
+never parses or stores `payload`, for `full_state` exactly as for every
+other message type. `full_state` is the message type carrying the most
+content (an entire device's known todo/template/profile state), which is
+precisely why it gets its own detailed walk-through — see
+sync-protocol-design.md's "Where `full_state` actually lives — created,
+requested, and never stored in Azure" for the full creation/routing
+sequence and exactly which Azure surfaces could theoretically see this
+content versus which ones are configured never to.
 
 ## Auth boundary at the relay
 Every new WebSocket connection must present a valid relay token (via the

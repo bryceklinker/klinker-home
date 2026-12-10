@@ -155,6 +155,13 @@ the script itself.
   (observability-design.md's "Cost and retention") — Azure's own minimums
   and offerings here can shift; confirm current numbers before wiring the
   Pulumi workspace resource's `retentionInDays`.
+- **Azure Web PubSub's current diagnostic log categories** (whether
+  `MessagingLogs` logs metadata only or has any content-adjacent option)
+  — confirm against Azure's current documentation before enabling
+  anything beyond `ConnectivityLogs`/metrics; see
+  observability-design.md's "Explicit, named boundary on what 'enabling
+  diagnostics' means here" and sync-protocol-design.md's "Where
+  `full_state` actually lives." When in doubt, leave the category off.
 - **SwiftData vs Core Data** for local persistence — either satisfies
   ios-app-design.md; SwiftData is the modern default absent a reason to
   prefer Core Data.

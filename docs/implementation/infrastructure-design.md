@@ -76,7 +76,12 @@ each should request):
 - Resource Group
 - Key Vault (standard SKU — no free SKU exists, see above) + RBAC granting
   the Container App's managed identity read access to the allowlist secret
-- Azure Web PubSub service, **Free (F1) SKU**, + hub configuration
+- Azure Web PubSub service, **Free (F1) SKU**, + hub configuration, +
+  a diagnostic-settings resource scoped to `ConnectivityLogs` and
+  metrics only (never a content-capturing category) — see
+  observability-design.md's "Explicit, named boundary on what 'enabling
+  diagnostics' means here" for exactly which categories are safe to turn
+  on and why
 - Container Apps Environment + Container App (the auth API) running the
   Bun-based image (see "Container image and registry" below),
   `minReplicas: 0`, with its managed identity wired to Key Vault

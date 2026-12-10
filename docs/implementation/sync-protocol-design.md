@@ -47,8 +47,74 @@ which is the conflict-resolution clock for that item's content and travels
 | `presence`           | server → client | `{ "connectedPeers": ["p_456", "p_789"] }` |
 | `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ] }` |
 | `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |
-| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ], "profiles": [ /* ProfileDTO[] */ ] }` |
+| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ], "profiles": [ /* ProfileDTO[] */ ] }` — see "Where `full_state` actually lives" below |
 | `profile`            | client ↔ relay (broadcast to other peers in the room) | one `ProfileDTO`: `{ "sub": "<their sub>", "displayName": "<captured name>", "avatar": "<base64 image, or null>", "updatedAt": "<ISO-8601>", "updatedByPeerId": "<device id>" }` — see auth-design.md "Member profile resolution" |
+
+### Where `full_state` actually lives — created, requested, and never stored in Azure
+Worth stating explicitly and precisely, since "full state" could easily
+be misread as implying something is holding it somewhere centrally:
+**nothing is, and nothing in Azure ever sees it as anything other than an
+opaque frame passing through in real time.**
+
+**How it's created** — on demand, client-side, from nothing but what that
+one device already has:
+1. A `request_full_state` envelope arrives at a peer over its already-open
+   WebSocket connection (relayed by Azure Web PubSub — see "How it's
+   requested" below).
+2. That peer's own device, entirely client-side, reads its own local
+   SwiftData store (`ios-app-design.md`) — the same on-device database its
+   UI already reads from — and serializes whatever rows are currently
+   there into a fresh `TodoItemDTO[]` / `RecurringTemplateDTO[]` /
+   `ProfileDTO[]` payload, assembled fresh, in memory, at that exact
+   moment. There is no precomputed snapshot sitting anywhere waiting to be
+   requested, on the device or anywhere else — it's built new, every time,
+   from whatever the device's local store currently contains.
+3. That freshly-built payload is wrapped in the standard envelope
+   (`{ type: "full_state", payload, timestamp }`) and sent back out over
+   the same open WebSocket connection it came in on.
+4. Once sent, the responding device keeps no separate record of "the
+   `full_state` I just sent" — it's a value computed and handed off, not
+   a thing retained afterward; the device's only lasting state remains
+   its own SwiftData store, unchanged by having answered the request.
+
+**How it's requested and routed** — through Azure Web PubSub acting as a
+pure, stateless message router between two already-authenticated
+WebSocket connections it already has open, nothing more:
+1. A device sends `request_full_state` over its own connection.
+2. Azure Web PubSub's group-broadcast mechanism (the `familyId` room,
+   `backend-relay-design.md`) delivers that frame to the *other*
+   currently-connected device(s) in the room — a routing operation keyed
+   on which connections are in the group, with no inspection of the
+   frame's content beyond the outer envelope's `type` field used to
+   decide "forward this."
+3. Each recipient responds (per "How it's created" above), and Web PubSub
+   routes that `full_state` frame back the same way — connection to
+   connection, in memory, for the duration of that single relay hop.
+4. If no other device happens to be connected at that moment, Web PubSub
+   has nothing to route to — there is no queue, no retry, no held frame
+   waiting for a connection to appear. The request simply goes unanswered,
+   which is the already-accepted tradeoff below, not a gap in this
+   particular mechanism.
+
+**Why this is never stored in Azure, specifically** — not as a general
+assumption, but because of what Azure Web PubSub's role actually is here:
+it is a connection/group router operating on live, already-open
+WebSocket connections, the same way it routes `publish` or any other
+envelope (`backend-relay-design.md`'s "Relay message handling") — it has
+no durable storage product behind this operation at all, nothing to write
+a message body into even if it wanted to. The only things that *can*
+capture content from this exchange are Azure's optional, separately-
+configured observability surfaces layered on top of Web PubSub
+(diagnostic logs, Application Insights, the portal's Live Trace tool) —
+and those are explicitly configured, in `observability-design.md`, to
+capture connection/message *metadata* (counts, sizes, types) only, never
+message bodies. See `observability-design.md`'s "Signals to emit" section
+and `backend-relay-design.md`'s "never log payload content" rule for
+exactly where that line is enforced. "The full state" only ever exists as
+the sum of whatever's currently sitting in individual phones' local
+SwiftData stores, assembled fresh on each request and forgotten by Azure
+the instant each relay hop completes — never centrally, and never
+persisted.
 
 `auth`/`auth_ok` are connection bootstrapping, not application data, but
 still use the same envelope for consistency — the relay doesn't need a

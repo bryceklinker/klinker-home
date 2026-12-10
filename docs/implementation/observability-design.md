@@ -57,11 +57,41 @@ been broken for a week."
 
 Azure Web PubSub itself is a managed service this project doesn't
 instrument directly — there's no code of ours running inside it. Its own
-platform metrics/logs (connection counts, message counts) are enabled via
-Pulumi's diagnostic-settings resource and flow to Azure Monitor natively;
-"telemetry for the relay" means *our* client-/auth-side instrumentation
-plus *enabling* Web PubSub's own built-in diagnostics, not hand-instrumenting
-a service we don't operate.
+platform metrics/logs are enabled via Pulumi's diagnostic-settings
+resource and flow to Azure Monitor natively; "telemetry for the relay"
+means *our* client-/auth-side instrumentation plus *enabling* Web
+PubSub's own built-in diagnostics, not hand-instrumenting a service we
+don't operate.
+
+**Explicit, named boundary on what "enabling diagnostics" means here** —
+this matters specifically because `full_state` frames can carry real
+family content (todo items, recurring templates, profile avatars; see
+sync-protocol-design.md's "Where `full_state` actually lives"), and Azure
+Web PubSub offers more than one diagnostic surface, not all of which stop
+at metadata:
+- **Enable only `ConnectivityLogs` and the connection/message-count
+  metrics** in the Pulumi-managed diagnostic-settings resource
+  (`infrastructure-design.md`) — connect/disconnect events, message
+  counts and sizes. These never include a message's `payload`.
+- **`MessagingLogs`, if ever enabled, must be configured/reviewed to
+  confirm it logs message metadata only** (type, size, timing) and not
+  body content — confirm this against Azure's current documentation at
+  implementation time before turning it on; if there's any doubt, leave
+  it off rather than risk it.
+- **The Azure portal's Live Trace tool is a manual, human-operated
+  debugging feature that can display live message content for
+  troubleshooting** — it is never wired into Pulumi, never left running
+  unattended, and never configured to persist anything it shows (it
+  doesn't have a storage/export destination by default, and none should
+  ever be added). Treat turning it on at all as a deliberate, logged,
+  temporary debugging action by the admin, not a standing configuration —
+  and the content it ever shows is live/ephemeral in the portal UI, not
+  something Azure retains afterward either way.
+- **Application Insights/OTel never receives `payload` content at all**
+  — per the "never log `payload` content" rule above, restated here
+  because `full_state` is the specific message type with the most
+  content riding in it, and therefore the one most worth being explicit
+  about.
 
 ## Symptom-based alerting
 Alert on user-visible symptoms, not every internal exception: the auth
