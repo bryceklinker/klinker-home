@@ -2,9 +2,7 @@ import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
 
 export type SigningKeyEnv = Readonly<Record<string, string | undefined>>;
 
-export function createEnvSigningKeyProvider(
-  env: SigningKeyEnv,
-): SigningKeyProvider {
+export function createEnvSigningKeyProvider(env: SigningKeyEnv): SigningKeyProvider {
   return {
     async getSigningKey(): Promise<Uint8Array> {
       const raw = env["RELAY_TOKEN_SIGNING_KEY"];

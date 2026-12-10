@@ -28,16 +28,24 @@ async function verifySignatureAndStandardClaims(
   options: VerifyAppleIdentityTokenOptions,
 ): Promise<JWTPayload | null> {
   try {
-    const keySet = createLocalJWKSet(jwks);
-    const { payload } = await jwtVerify(token, keySet, {
-      issuer: options.issuer,
-      audience: options.audience,
-      currentDate: options.now,
-    });
-    return payload;
+    return await verifyWithJwks(token, jwks, options);
   } catch {
     return null;
   }
+}
+
+async function verifyWithJwks(
+  token: string,
+  jwks: JSONWebKeySet,
+  options: VerifyAppleIdentityTokenOptions,
+): Promise<JWTPayload> {
+  const keySet = createLocalJWKSet(jwks);
+  const { payload } = await jwtVerify(token, keySet, {
+    issuer: options.issuer,
+    audience: options.audience,
+    currentDate: options.now,
+  });
+  return payload;
 }
 
 function extractIdentityClaims(payload: JWTPayload): AppleIdentityClaims | null {

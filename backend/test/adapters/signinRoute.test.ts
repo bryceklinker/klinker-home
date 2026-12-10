@@ -21,7 +21,9 @@ beforeAll(async () => {
   appleJwks = { keys: [{ ...publicJwk, kid: KEY_ID, alg: "RS256", use: "sig" }] };
 });
 
-async function signAppleToken(claimOverrides: Record<string, unknown> = {}): Promise<string> {
+async function signAppleToken(
+  claimOverrides: Record<string, unknown> = {},
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({
     sub: "apple-sub-123",
@@ -76,9 +78,13 @@ describe("signin handler", () => {
     const payload = (await response.json()) as { relayToken: string; expiresAt: string };
     expect(payload.expiresAt).toBe("2026-01-01T01:00:00.000Z");
 
-    const { payload: relayClaims } = await jwtVerify(payload.relayToken, RELAY_SIGNING_KEY, {
-      currentDate: new Date("2026-01-01T00:00:00.000Z"),
-    });
+    const { payload: relayClaims } = await jwtVerify(
+      payload.relayToken,
+      RELAY_SIGNING_KEY,
+      {
+        currentDate: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    );
     expect(relayClaims.sub).toBe("apple-sub-123");
     expect(relayClaims["familyId"]).toBe("family-1");
   });

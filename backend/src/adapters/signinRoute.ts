@@ -49,18 +49,18 @@ async function verifyIdentity(deps: SigninHandlerDeps, token: string) {
   });
 }
 
-async function issueRelayTokenResponse(
-  deps: SigninHandlerDeps,
-  sub: string,
-): Promise<Response> {
+async function issueRelayTokenResponse(deps: SigninHandlerDeps, sub: string) {
   const now = deps.clock?.() ?? new Date();
-  const relayClaims = buildRelayTokenClaims(sub, deps.familyId, now, deps.tokenTtlSeconds);
+  const relayClaims = buildRelayTokenClaims(
+    sub,
+    deps.familyId,
+    now,
+    deps.tokenTtlSeconds,
+  );
   const signingKey = await deps.signingKeyProvider.getSigningKey();
   const relayToken = await signRelayToken(relayClaims, signingKey);
-  return Response.json({
-    relayToken,
-    expiresAt: new Date(relayClaims.exp * 1000).toISOString(),
-  });
+  const expiresAt = new Date(relayClaims.exp * 1000).toISOString();
+  return Response.json({ relayToken, expiresAt });
 }
 
 function rejectResponse(): Response {

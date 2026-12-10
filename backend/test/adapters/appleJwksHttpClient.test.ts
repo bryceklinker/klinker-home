@@ -3,11 +3,8 @@ import { createAppleJwksHttpClient } from "../../src/adapters/appleJwksHttpClien
 
 const SAMPLE_JWKS = { keys: [{ kid: "k1", kty: "RSA", alg: "RS256", use: "sig" }] };
 
-function fakeFetch(
-  response: Response,
-  calls: string[] = [],
-): typeof fetch {
-  return (async (input: RequestInfo | URL) => {
+function fakeFetch(response: Response, calls: string[] = []): typeof fetch {
+  return (async (input: Parameters<typeof fetch>[0]) => {
     calls.push(String(input));
     return response.clone();
   }) as typeof fetch;
