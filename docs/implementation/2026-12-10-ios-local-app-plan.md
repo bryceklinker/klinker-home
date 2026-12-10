@@ -157,7 +157,7 @@ ios/FamilySyncTests/
     - `lint` → `swiftlint lint --strict`
     - `build` → `(cd ios && xcodegen generate) && xcodebuild -project ios/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
     - `test` → the same, with `test`
-  - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
+  - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4.1}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
   - **`acceptance` stage** (not part of the no-argument run, which stays fast; run explicitly and in CI):
     - `xcodegen generate`
     - `rm -rf artifacts/acceptance`
