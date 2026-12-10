@@ -28,7 +28,7 @@
   - **Add:** `titleField`, `schedulePicker` (segments "One-off" / "Repeats"), `unitPicker`, `intervalStepper`, `startDatePicker`, `addButton`.
   - **Detail:** `detailTitleField`, `doneToggle`, `deleteButton`, `nextOccurrence`, `templateTitleField`, `pauseToggle`, `removeTemplateButton`, `changesApplyFootnote`.
   - **Manage:** `templateRow.<title>`, `templateStatus.<title>`.
-- Simulator destination: `platform=iOS Simulator,name=iPhone 17,OS=26.4`, overridable with the `IOS_SIM_DESTINATION` environment variable.
+- Simulator destination: `platform=iOS Simulator,name=iPhone 17,OS=26.4.1`, overridable with the `IOS_SIM_DESTINATION` environment variable.
 
 ## Review Focus
 
