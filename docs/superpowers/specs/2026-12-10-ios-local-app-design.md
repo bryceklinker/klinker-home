@@ -26,7 +26,7 @@ unit-tested, and runnable on Bryce's actual iPhone. No login, no network.
 ## Non-goals (later increments)
 Sign in with Apple, allowlist, relay/sync, the merge rule's runtime use,
 member profiles/avatars, todo assignment, logout wipe, backend, Pulumi,
-GitHub Actions, XCUITest acceptance suite, OpenTelemetry. Data entered in
+GitHub Actions, OpenTelemetry. Data entered in
 this increment is disposable: **no SwiftData schema versioning or
 migrations** — later increments may require deleting and reinstalling.
 
@@ -69,8 +69,21 @@ migrations** — later increments may require deleting and reinstalling.
 - **Persistence:** SwiftData, behind the `TodoStore` protocol. SwiftData
   `@Model` classes live only in `Persistence/` and map to/from the plain
   `Domain` structs.
-- **Tests:** Swift Testing for `Domain/` (the bulk) and a thin set of
-  in-memory SwiftData store tests. No UI tests this increment.
+- **Tests — no code without tests (Bryce, non-negotiable):**
+  - Swift Testing for `Domain/` (the bulk), for in-memory SwiftData store
+    tests, and for the `@Observable` feature models.
+  - An XCUITest **acceptance suite** (`FamilySyncAcceptanceTests`), written
+    first and seen failing, driving the real app binary in the simulator
+    against the real on-disk SwiftData store. This is layer 2 of
+    `acceptance-testing-design.md`, minus sign-in, which doesn't exist yet.
+    Each test launches with its own fresh store file via the
+    `FAMILYSYNC_STORE_URL` launch environment variable: configuration, not
+    an in-process double.
+  - Flows that need time to pass (period reset, future start becoming
+    active) can't be driven end-to-end without faking the clock inside the
+    app. They're proven at the model level instead.
+  - Ops glue (`project.yml`, `verify.sh`, lint configs) is proven by
+    running it, per craft-ops.
 - **Merge rule deferred:** nothing calls it until sync (increment 5), so per
   "least code," it's not built now.
 - **`updatedByPeerId`:** a random UUID generated once per install, stored in

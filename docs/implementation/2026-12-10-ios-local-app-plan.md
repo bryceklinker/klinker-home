@@ -21,6 +21,13 @@
 - No SwiftData schema versioning or migrations.
 - Lint thresholds: function body warn 20 / error 40 lines; cyclomatic complexity warn 10; nesting depth 3; parameter count warn 4.
 - Code goes on branch `feat/ios-local-app` and gets a PR (Lane 2). Never commit code to `main`.
+- **No production code without a test that demanded it.** Logic is unit-tested (Swift Testing). Every screen and flow is covered by the XCUITest acceptance suite, written up front in Task 1b and kept red until Tasks 6–8 turn it green.
+- Acceptance runs use a per-test store: the app reads `FAMILYSYNC_STORE_URL` from its environment and, when set, opens its on-disk SwiftData store at that file URL instead of the default.
+- Accessibility identifiers (the contract between views and acceptance tests, used verbatim):
+  - **List:** `emptyState`, `addTodoButton`, `manageRecurringButton`. Per row: `row.<title>` (the row's NavigationLink), `toggle.<title>` (`accessibilityValue` "Done" / "Not done"), `schedule.<title>`.
+  - **Add:** `titleField`, `schedulePicker` (segments "One-off" / "Repeats"), `unitPicker`, `intervalStepper`, `startDatePicker`, `addButton`.
+  - **Detail:** `detailTitleField`, `doneToggle`, `deleteButton`, `nextOccurrence`, `templateTitleField`, `pauseToggle`, `removeTemplateButton`, `changesApplyFootnote`.
+  - **Manage:** `templateRow.<title>`, `templateStatus.<title>`.
 - Simulator destination: `platform=iOS Simulator,name=iPhone 17,OS=26.4`, overridable with the `IOS_SIM_DESTINATION` environment variable.
 
 ## Review Focus
@@ -39,19 +46,20 @@
 
 | # | Increment | Depends on | Criteria (spec section) |
 |---|---|---|---|
-| 1 | Scaffold, tooling, `verify.sh` | — | Tooling deliverables |
+| 1 | Scaffold, tooling, `verify.sh`, acceptance harness | — | Tooling deliverables |
+| 1b | Acceptance tests A1–A3 written and **seen failing** | 1 | Main list; Add; Detail screen; Manage; the two `.feature` files |
 | 2 | `CalendarDay` + period math | 1 | Time handling; Review Focus 2, 3 |
 | 3 | Records, edit stamps, instance IDs, title rule | 2 | Deterministic instance IDs; Review Focus 1 |
 | 4 | Rollover, template edits, visible list — **[independent of 5]** | 3 | Rollover; Design correction; Main list; Review Focus 4 |
 | 5 | Persistence (`TodoStore` + SwiftData) — **[independent of 4]** | 3 | How it's built: Persistence |
-| 6 | App wiring, list model, main list, add sheet | 4, 5 | Main list; Add; Review Focus 5 |
-| 7 | Detail screen + template editing | 6 | Detail screen |
-| 8 | Manage Recurring Todos | 7 | Manage Recurring Todos |
+| 6 | App wiring, list model, main list, add sheet → **A1 green** | 1b, 4, 5 | Main list; Add; Review Focus 5 |
+| 7 | Detail screen + template editing → **A2 green** | 6 | Detail screen |
+| 8 | Manage Recurring Todos → **A3 green** | 7 | Manage Recurring Todos |
 | 9 | On-device build, docs, PR | 8 | Goals; Identity/signing |
 
 4 and 5 touch disjoint files: Task 5 must **not** edit `FamilySyncTests/Support/Fixtures.swift`. It defines its own local test values instead. Everything else is sequential.
 
-**Acceptance phase (dev-workflow phase 5) is skipped for this work item by the approved spec** ("No UI tests this increment"; the XCUITest suite is build-order step 7 in `implementation-guidance.md`). Each UI task instead has a manual simulator check, and model-level tests cover the user flows. Risk: no automated end-to-end UI regression net until the acceptance increment.
+**Double loop.** The outer loop is the XCUITest acceptance suite (Task 1b): written first, seen failing for the right reason, and kept red while the inner strict-tdd tasks land; Tasks 6–8 each finish by turning one acceptance test green. The inner loop is every task's Swift Testing unit tests, each seen failing before its code is written.
 
 ---
 
@@ -125,7 +133,9 @@ ios/FamilySyncTests/
     - `MARKETING_VERSION: "0.1.0"`
     - `CURRENT_PROJECT_VERSION: "1"`
   - Target `FamilySyncTests` (`bundle.unit-test`, sources `FamilySyncTests`, depends on `FamilySync`).
-  - A scheme that tests `FamilySyncTests`.
+  - Target `FamilySyncAcceptanceTests` (`bundle.ui-testing`, sources `FamilySyncAcceptanceTests`, `TEST_TARGET_NAME: FamilySync`).
+  - Scheme `FamilySync`: tests `FamilySyncTests` only, so the fast suite stays fast.
+  - Scheme `FamilySyncAcceptance`: tests `FamilySyncAcceptanceTests` only.
 
 - [ ] **Step 3: Smoke test + app placeholder**
   `SmokeTests.swift`: `@Test func appTargetLinks() { #expect(Bool(true)) }` with `@testable import FamilySync`.
@@ -148,19 +158,88 @@ ios/FamilySyncTests/
     - `build` → `(cd ios && xcodegen generate) && xcodebuild -project ios/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
     - `test` → the same, with `test`
   - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
+  - **`acceptance` stage** (not part of the no-argument run, which stays fast; run explicitly and in CI):
+    - `xcodegen generate`
+    - `rm -rf artifacts/acceptance`
+    - `xcodebuild test -scheme FamilySyncAcceptance -destination "$DEST" -resultBundlePath artifacts/acceptance/FamilySyncAcceptance.xcresult`
+    - On failure, print the result bundle path.
   - **Backend stage:** print `backend: no project yet — skipped`.
   - The exit code is non-zero if any stage that ran failed.
 
 - [ ] **Step 6: `.gitignore` + `.craft-code.yml`**
   - `.gitignore`: add `ios/*.xcodeproj/`, `DerivedData/`, `.build/`, `*.xcuserstate`.
-  - `.craft-code.yml` `commands`: set `build`, `test`, `lint` and `format_check` to `scripts/verify.sh <stage>`, and delete the "pre-implementation" header paragraph that says these must stay unset.
+  - `.gitignore`: also add `artifacts/`.
+  - `.craft-code.yml`:
+    - `commands`: set `build`, `test`, `lint`, `format_check` and `acceptance` to `scripts/verify.sh <stage>`
+    - add `acceptance_env: { project_name: family-sync-local-sim, destination: "<DEST default>" }` with a comment that increment 1 has no backend and each test gets a fresh store via `FAMILYSYNC_STORE_URL`
+    - add `diagnostics: { artifacts_dir: artifacts/acceptance }`
+    - delete the "pre-implementation" header paragraph that says these must stay unset
 
-- [ ] **Step 7: Verify**
-  Run: `scripts/verify.sh`
-  Expected: all four iOS stages pass (`** TEST SUCCEEDED **`, 1 test), and the backend skip message is printed.
+- [ ] **Step 7: Acceptance harness**
+  `FamilySyncAcceptanceTests/Support/AcceptanceTestCase.swift` is a base `XCTestCase` with:
+  - `var app: XCUIApplication`, launched in `setUp` with `launchEnvironment["FAMILYSYNC_STORE_URL"]` set to a unique file in `NSTemporaryDirectory()`, named with a fresh UUID plus `.store`
+  - `func relaunch()`, which terminates and launches again with the same store URL
+  - `continueAfterFailure = false`
+  - in `tearDown`, when the test failed: attach `XCUIScreen.main.screenshot()` and `app.debugDescription` (the element tree), both with `.lifetime = .keepAlways`
 
-- [ ] **Step 8: Commit**
-  `git add -A && git commit -m "build: scaffold FamilySync iOS project, lint/format config, verify.sh"`
+  Add `HarnessSmokeTest.testAppLaunches`, which asserts `app.wait(for: .runningForeground, timeout: 10)`.
+
+- [ ] **Step 8: Verify**
+  Run: `scripts/verify.sh && scripts/verify.sh acceptance`
+  Expected:
+  - all four iOS stages pass (`** TEST SUCCEEDED **`, 1 unit test), and the backend skip message is printed
+  - the acceptance stage passes `testAppLaunches` and writes `artifacts/acceptance/FamilySyncAcceptance.xcresult`
+
+- [ ] **Step 9: Commit**
+  `git add -A && git commit -m "build: scaffold FamilySync iOS project, lint/format config, verify.sh, acceptance harness"`
+
+---
+
+### Task 1b: Acceptance tests — written first, seen failing
+
+**Files:**
+- Create: `ios/FamilySyncAcceptanceTests/TodoListAcceptanceTests.swift` (A1), `TodoDetailAcceptanceTests.swift` (A2), `ManageRecurringAcceptanceTests.swift` (A3)
+- Create: `ios/FamilySyncAcceptanceTests/Support/Screens.swift`. These are thin helpers over the identifiers in Global Constraints:
+  - `addOneOff(_ title: String)`
+  - `addRecurring(_ title: String, unit: String = "Week", interval: Int = 1)`, which leaves the start date at today
+  - `row(_ title: String) -> XCUIElement`, `toggle(_:)`, `schedule(_:)`
+  - `openManage()`
+
+**Interfaces:**
+- Consumes: `AcceptanceTestCase` (Task 1).
+- Produces: the outer tests that Tasks 6–8 must turn green, unchanged. A test may be edited only to fix a harness bug; the expected behavior stays as written.
+
+- [ ] **Step 1: Write A1 — `testAddCompleteAndDeleteTodos`** (from `shared-todo-list.feature`)
+  1. On launch, `emptyState` exists.
+  2. `addOneOff("Pick up dry cleaning")` → `schedule("Pick up dry cleaning")` has label "One-off".
+  3. `addRecurring("Take out the trash")` → `schedule("Take out the trash")` has label "Weekly". Both rows are in the same list, and `emptyState` no longer exists.
+  4. Tap `toggle("Take out the trash")` → its value is "Done".
+  5. Swipe left on `row("Pick up dry cleaning")` and tap "Delete" → the row no longer exists.
+  6. `relaunch()` → "Take out the trash" still exists and its toggle value is "Done"; "Pick up dry cleaning" is still gone.
+
+- [ ] **Step 2: Write A2 — `testEditingFromDetail`** (from `recurring-todo-set-management.feature` "Renaming…only affects future periods")
+  1. `addOneOff("Call plumber")`, open `row`, replace the text in `detailTitleField` with "Call the plumber", go back → `row("Call the plumber")` exists.
+  2. `addRecurring("Water the plants")` and open its row:
+     - `changesApplyFootnote` exists, and `nextOccurrence` has a non-empty label;
+     - replace the text in `templateTitleField` with "Water the garden" and submit;
+     - go back → `row("Water the plants")` still exists and `row("Water the garden")` does not.
+  3. Open `row("Water the plants")` again, tap `doneToggle`, go back → `toggle("Water the plants")` value is "Done".
+
+- [ ] **Step 3: Write A3 — `testManagingTheRecurringSet`** (from `recurring-todo-set-management.feature`)
+  1. `addRecurring("Take out the trash")`, then `addRecurring("Water the plants", unit: "Week", interval: 2)`.
+  2. `openManage()` → `templateRow("Take out the trash")` is above `templateRow("Water the plants")` (compare `frame.minY`), and `schedule` labels read "Weekly" and "Every 2 weeks".
+  3. Tap Edit, drag the reorder handle of "Water the plants" above "Take out the trash", tap Done → it's now above.
+  4. `relaunch()`, then `openManage()` → the order persisted.
+  5. Open "Water the plants" and switch `pauseToggle` off-to-paused, go back → `templateStatus("Water the plants")` has label "Paused".
+  6. Open "Take out the trash", tap `removeTemplateButton`, confirm → `templateRow("Take out the trash")` no longer exists.
+  7. Go back to the list → `row("Take out the trash")` still exists. This period's instance is untouched.
+
+- [ ] **Step 4: Run and confirm each fails for the right reason**
+  Run: `scripts/verify.sh acceptance`
+  Expected: A1, A2 and A3 fail on a missing element (`emptyState`, `addTodoButton`, …), **not** on launch, crash or harness errors, and `testAppLaunches` still passes. If a failure is anything else, fix the harness before moving on.
+
+- [ ] **Step 5: Commit** (red acceptance tests are expected on this branch until Task 8)
+  `git commit -m "test(acceptance): todo list, detail editing, and recurring set journeys (red)"`
 
 ---
 
@@ -400,7 +479,7 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
     - `func item(id: UUID) throws -> TodoItem?`
     - `func upsert(_ item: TodoItem) throws`
     - `func upsert(_ template: RecurringTemplate) throws`
-  - `@MainActor final class SwiftDataTodoStore: TodoStore`, with `init(container: ModelContainer)`, `static func onDisk() throws -> SwiftDataTodoStore` and `static func inMemory() throws -> SwiftDataTodoStore`.
+  - `@MainActor final class SwiftDataTodoStore: TodoStore`, with `init(container: ModelContainer)`, `static func onDisk(url: URL? = nil) throws -> SwiftDataTodoStore` (`nil` → the default application-support location) and `static func inMemory() throws -> SwiftDataTodoStore`.
   - `@Model final class TodoItemRecord` and `@Model final class RecurringTemplateRecord`:
     - `@Attribute(.unique) var id: UUID`
     - the rule is stored as `unitRaw: String` plus `interval: Int`, and `CalendarDay` as a `Date`
@@ -412,6 +491,7 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
   - `upsertSameIDReplaces`: completing and re-upserting gives one item, `isCompleted == true`.
   - `templateRoundTripsRuleAndAnchor`: `{.month, 3}` and anchor `day(2027,1,31)` come back equal.
   - `itemByIDMissingIsNil`
+  - `onDiskURLPersistsAcrossInstances`: `onDisk(url: <temp file>)`; upsert; a second `onDisk(url:)` at the same URL reads the item back.
 
 - [ ] **Step 2: Run and confirm failure**
   Run: `scripts/verify.sh test`
@@ -494,6 +574,7 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
     - builds one `AppContext` (`SwiftDataTodoStore.onDisk()`, `PeerIdentity.load()`, `{ Date() }`, `{ TimeZone.current }`) and both models, injected via `.environment`
     - calls `listModel.refresh()` on `scenePhase == .active` and on `NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)`
     - if `onDisk()` throws, shows a plain error view; there's no migration path by design
+    - opens the store with `SwiftDataTodoStore.onDisk(url: ProcessInfo.processInfo.environment["FAMILYSYNC_STORE_URL"].map(URL.init(fileURLWithPath:)))`
   - **`TodoListView`:**
     - a `NavigationStack` + `List(model.visible)`, where each row is a `NavigationLink(value: item.id)` to `TodoDetailView` (Task 7; a stub `Text` until then)
     - `.swipeActions` Delete only when `kind == .adhoc`
@@ -509,8 +590,8 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
   - **Display of a `CalendarDay`:** format `day.date` with a `Date.FormatStyle` whose `timeZone` is UTC (a helper `CalendarDay.displayText` in `ScheduleLabel.swift`), so the shown Y-M-D never shifts.
 
 - [ ] **Step 6: Verify**
-  Run: `scripts/verify.sh`
-  Expected: all stages pass. Then run the app in the iPhone 17 simulator and confirm three things: adding a one-off and a weekly todo shows both mixed with their labels, tapping the circle toggles, and swipe-delete removes the one-off.
+  Run: `scripts/verify.sh && scripts/verify.sh acceptance`
+  Expected: the unit stages pass. In acceptance, **A1 passes**; A2 and A3 still fail on missing detail and manage elements.
 
 - [ ] **Step 7: Commit**
   `git commit -m "feat(app): todo list, add sheet, rollover on activate/midnight"`
@@ -576,8 +657,8 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
   - Call `listModel.refresh()` on disappear so list labels and visibility update.
 
 - [ ] **Step 6: Verify**
-  Run: `scripts/verify.sh`
-  Expected: PASS. Then in the simulator, rename a weekly todo from its detail screen and confirm the row keeps its old title.
+  Run: `scripts/verify.sh && scripts/verify.sh acceptance`
+  Expected: the unit stages pass, and **A1 and A2 pass**. A3 still fails on Manage elements.
 
 - [ ] **Step 7: Commit**
   `git commit -m "feat(app): todo detail screen with template editing"`
@@ -619,11 +700,8 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
   - Present it from `TodoListView`'s Manage button as a `NavigationLink`/destination, and refresh the list model on return.
 
 - [ ] **Step 6: Verify**
-  Run: `scripts/verify.sh`
-  Expected: PASS. Then in the simulator:
-  - reorder templates and relaunch: the order persists;
-  - pause one: it shows "Paused";
-  - add one starting next week: it shows "Starts <date>" and isn't on the main list.
+  Run: `scripts/verify.sh && scripts/verify.sh acceptance`
+  Expected: everything passes, with **A1, A2 and A3 all green**.
 
 - [ ] **Step 7: Commit**
   `git commit -m "feat(app): manage recurring todos screen with reorder"`
@@ -634,11 +712,14 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
 
 **Files:**
 - Modify: `docs/implementation/ios-app-design.md`: update the "Suggested project layout" block to the actual tree in this plan's File Structure, including the `App/` and `Recurring/` folders.
-- Modify: `docs/implementation/implementation-guidance.md`: under "Verification", note that the iOS half of `scripts/verify.sh` exists, and that the default simulator can be overridden with `IOS_SIM_DESTINATION`.
+- Modify: `docs/implementation/implementation-guidance.md`: under "Verification", note that the iOS half of `scripts/verify.sh` exists, add the `acceptance` stage to the stage list, and note that the default simulator can be overridden with `IOS_SIM_DESTINATION`. In `acceptance-testing-design.md`, note that layer 2 started in increment 1 without sign-in, using a per-test `FAMILYSYNC_STORE_URL`.
 
 - [ ] **Step 1: Full verification**
-  Run: `scripts/verify.sh`
-  Expected: format-check, lint (strict, zero violations), build and test all pass, and the backend skip line is printed.
+  Run: `scripts/verify.sh && scripts/verify.sh acceptance`
+  Expected:
+  - format-check, lint (strict, zero violations), build and unit tests all pass
+  - the backend skip line is printed
+  - all acceptance tests pass
 
 - [ ] **Step 2: Physical device build**
   Run: `xcodebuild -project ios/FamilySync.xcodeproj -scheme FamilySync -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
@@ -647,5 +728,5 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
 - [ ] **Step 3: Commit docs, push, open PR**
   - Commit the two doc updates.
   - Run `git push -u origin feat/ios-local-app`.
-  - Run `gh pr create`. The body summarizes the increment, links the spec and this plan, and lists what was verified: test count from Step 1, the device build from Step 2, and the manual simulator checks from Tasks 6–8.
+  - Run `gh pr create`. The body summarizes the increment, links the spec and this plan, and lists what was verified: test count from Step 1, the device build from Step 2, and the acceptance run (A1–A3 green).
   - Do **not** merge; Bryce merges.
