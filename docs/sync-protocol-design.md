@@ -43,9 +43,9 @@ which is the conflict-resolution clock for that item's content and travels
 | `auth`               | client → server | `{ "token": "<relay JWT>" }` |
 | `auth_ok`            | server → client | `{ "peerId": "p_123", "connectedPeers": ["p_456"] }` |
 | `presence`           | server → client | `{ "connectedPeers": ["p_456", "p_789"] }` |
-| `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "items": [ /* TodoItemDTO[] */ ] }` |
+| `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "todoItems": [ /* TodoItemDTO[] */ ], "weeklyTemplates": [ /* WeeklyTemplateDTO[] */ ] }` |
 | `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |
-| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "items": [ /* TodoItemDTO[] */ ] }` |
+| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "todoItems": [ /* TodoItemDTO[] */ ], "weeklyTemplates": [ /* WeeklyTemplateDTO[] */ ] }` |
 | `profile`            | client ↔ relay (broadcast to other peers in the room) | `{ "sub": "<their sub>", "displayName": "<captured name>" }` — see auth-design.md "Member profile resolution" |
 
 `auth`/`auth_ok` are connection bootstrapping, not application data, but
@@ -75,6 +75,12 @@ explanation").
    reconnect with backoff on drop.
 7. On logout, disconnect immediately (see ios-app-design.md wipe routine).
 
+`todoItems`/`weeklyTemplates` are both optional and independent — a
+`publish` only needs to include whichever changed (e.g. checking off a
+todo sends only `todoItems`; adding a recurring template sends only
+`weeklyTemplates`). Both arrays merge via the identical rule below; there
+is no special-casing for templates vs. items.
+
 The relay does not interpret the contents of `payload` — it reads only the
 outer envelope's `type` to decide routing (see backend-relay-design.md) and
 forwards the whole envelope verbatim to other peers in the room.
@@ -92,8 +98,11 @@ resolve it eventually, same spirit as `request_full_state`/`full_state`
 for todo items.
 
 ## Merge rule (deterministic, convergent)
-Applied to every `TodoItemDTO` found inside a `publish` or `full_state`
-payload, against the local copy with the same `id`:
+Applied identically to every `TodoItemDTO` in `todoItems` AND every
+`WeeklyTemplateDTO` in `weeklyTemplates` found inside a `publish` or
+`full_state` payload, each against the local copy of the same type with
+the same `id` (the two are separate tables locally — an item and a
+template never collide on `id` just because the rule is shared):
 
 - No local copy exists → insert the incoming item.
 - Local copy exists, `incoming.updatedAt > local.updatedAt` → replace local
