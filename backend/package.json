@@ -1,0 +1,26 @@
+{
+  "name": "auth-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "build": "bun build ./src/index.ts --target bun --outdir dist",
+    "start": "bun run dist/index.js",
+    "dev": "bun run src/index.ts",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "eslint": "^9.17.0",
+    "@eslint/js": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1",
+    "prettier": "^3.4.2"
+  }
+}
