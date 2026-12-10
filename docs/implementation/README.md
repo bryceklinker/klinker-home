@@ -17,3 +17,4 @@ the user-facing behavior this doc is satisfying.
 | `backend-relay-design.md` | Relay/auth API component shape, Cloudflare vs Azure comparison |
 | `infrastructure-design.md` | Pulumi IaC design, self-managed state backend, CI integration |
 | `implementation-guidance.md` | Prerequisites, build order, testing strategy, open questions |
+| `development-guidelines.md` | Linting, code-complexity thresholds, and separation-of-concerns rules (and why each exists) |

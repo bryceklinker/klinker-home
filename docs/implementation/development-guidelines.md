@@ -1,0 +1,146 @@
+# Development Guidelines — Linting, Complexity, Separation of Concerns
+
+> **Related feature(s):** none directly — this doc governs how every
+> feature's implementation is written, not a user-facing behavior itself.
+> See [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for *when* a change needs
+> a PR; this doc is about what "good" looks like once you're writing the
+> code itself, for any Lane 2 change in any language in this repo (Swift,
+> the backend's language, Pulumi's language, CI scripts).
+
+These rules exist for one concrete reason that keeps coming up elsewhere
+in this repo's own docs: `implementation-guidance.md`'s testing strategy
+depends on the hardest logic (the sync merge rule, weekly rollover, the
+auth allow/deny decision) being pure, small, and isolated enough to unit
+test without a device, simulator, or network. Every rule below is in
+service of keeping that true — none of this is style for its own sake.
+
+## The core principle: the least code that meets the criteria
+Fewer files, types, layers, parameters, and options, for the same
+guarantees. No interface with one implementation, no wrapper that only
+forwards, no option nobody asked for, no defensive check for a state that
+can't occur, no helper used once. When in doubt, this wins over adding
+structure "for later" — see `docs/implementation-guidance.md`'s own open
+questions for where real decisions are still deliberately deferred rather
+than speculatively pre-built.
+
+## Linting
+Every language surface in this repo gets a linter wired into CI as a Lane
+2 gate (per `CONTRIBUTING.md`) — a PR cannot merge with lint failures,
+same as it can't merge with a failing test:
+- **iOS/Swift**: SwiftLint, with the complexity rules below enabled (not
+  just the default style rules).
+- **Backend / Pulumi / CI helper scripts** (whatever language gets
+  picked — see `infrastructure-design.md`'s open questions): ESLint (if
+  TypeScript, the likely default) or the equivalent for whatever language
+  is chosen, with an equivalent complexity ruleset enabled.
+
+**Why a linter and not just a style guide:** a human reviewer's attention
+is the scarcest resource in Lane 2's review step (`CONTRIBUTING.md`).
+Every style nit a linter catches automatically is one less thing the
+reviewer has to flag by hand, and one less thing that depends on someone
+remembering to look — it's the difference between "this rule exists" and
+"this rule is enforced."
+
+## Code complexity rules (and why each one exists)
+These are deliberately *not* hand-wavy "write good code" advice — each is
+enforceable by the linter, so a violation is a lint failure, not a
+reviewer's judgment call:
+
+| Rule | Threshold | Why |
+|---|---|---|
+| Function length | ~10 lines is the point to stop and look; well past it is a real problem | Length almost always means a function is doing more than one thing, so it can't be named for a single purpose or understood at a glance. |
+| Cyclomatic complexity | 10 as the lint warning threshold (a common, reasonable linter default) | Past roughly 10 independent paths through a function, a reviewer (or a test-writer) can no longer enumerate all of them with confidence — untested paths start hiding in plain sight. |
+| Nesting depth | 3 levels of nested control flow | Each extra level roughly doubles the mental stack a reader has to hold; nesting this deep is almost always resolvable with guard clauses / early returns instead. |
+| Parameter count | ~4 | Beyond that, a function is usually doing several unrelated things, or needs its inputs collected into one named value instead. |
+| File / type length | enough to prompt "does this need splitting?" well before it becomes a `Service`/`Manager`/`Utility` grab-bag | A large class is a merge-conflict magnet and a sign single responsibility already broke down — see "Large class" below. |
+
+Concretely, this is what the rules mean day to day:
+- **Branches are guard clauses or single-line returns.** An `if`/`switch`
+  with multi-line logic *inside* each branch is the "sprawling control
+  flow" smell — push each branch's work into a named function so the
+  branch itself is one line.
+- **Loop bodies are a line or two.** A loop body doing real per-item work
+  inline conflates iteration with logic, so neither is independently
+  testable — extract the per-item work into its own named, testable
+  function.
+- **No `Service`/`Manager`/`Utility` catch-alls.** These are the "large
+  class" smell in practice — a type with many unrelated reasons to
+  change. Decompose into focused operations (a plain input value plus the
+  function that handles it) instead of a slightly smaller grab-bag.
+
+## Separation of concerns (and why it's not optional here)
+State the principle once, then apply it consistently across every surface
+in this repo:
+
+**Domain/business logic must have zero dependency on any framework, I/O,
+persistence, or networking type.** It is plain functions over plain data.
+Framework-facing code is a thin adapter around it, never where the logic
+itself lives.
+
+Concretely, per `ios-app-design.md`'s project layout:
+- `Domain/` (the `TodoItem`/`WeeklyTemplate` models, the merge rule, the
+  weekly-rollover algorithm) imports nothing from SwiftUI, SwiftData, or
+  Network — see `sync-protocol-design.md`'s merge rule and
+  `ios-app-design.md`'s rollover logic, both specified as pure functions
+  over plain data for exactly this reason.
+- `Persistence/` wraps SwiftData *around* `Domain`'s types; it doesn't
+  contain business logic of its own.
+- `Sync/` wraps the WebSocket connection around `Domain`'s pure merge
+  function; the merge decision itself lives in `Domain`, not in the
+  networking code.
+- `Features/` (SwiftUI views) only ever calls into a view model, never
+  reaches into persistence or networking directly.
+
+The same split applies to the backend (`backend-relay-design.md`): token
+verification and the allowlist check are pure functions (claims in →
+allow/deny out), and the relay's routing decision is a pure function
+(envelope + room state in → list of target connections out) — the actual
+HTTP/WebSocket handling is a thin adapter calling them, not where the
+decision logic lives. It applies to infrastructure too
+(`infrastructure-design.md`): resources are grouped into modules by
+concern (secrets, relay, auth API) rather than one flat program, so one
+concern's resources can be reviewed without wading through all of them.
+
+**Why this is enforced here, not just encouraged:** this is the specific
+property that makes `implementation-guidance.md`'s testing strategy
+possible at all — "write fast, plentiful unit tests for the merge rule and
+weekly rollover first, no device/simulator/network needed." If that logic
+were entangled with SwiftUI, SwiftData, or live HTTP calls, every test of
+it would need a simulator or a real network, which is slower, flakier, and
+in this orchestration environment (no Xcode — see `implementation-guidance.md`)
+sometimes not runnable at all. Separation of concerns isn't an aesthetic
+preference in this repo; it's load-bearing for the whole testing strategy
+the rest of these docs already assume.
+
+## A few more rules worth stating explicitly
+- **Immutability by default.** Construct values fully formed and return
+  new ones rather than mutating in place; mutation is the root of most
+  aliasing/concurrency bugs and should be isolated to the smallest scope
+  that genuinely needs it (relevant here: the relay's connected-peer set
+  per room, `backend-relay-design.md`, is one of the few places mutable
+  state is actually warranted).
+- **Avoid nulls.** Prefer an empty collection or a null-object-style
+  default over a nullable return; never use a force-unwrap/non-null
+  assertion to silence a real "this could be absent" case — narrow it
+  with a guard clause or return a result the caller must handle. Expected
+  failure (an unauthenticated connection, an allowlist miss) is a returned
+  result with a named reason, not a thrown exception.
+- **Comments explain *why*, never *what*.** A comment restating what the
+  code does goes stale silently and usually compensates for an unclear
+  name — rename/extract instead. Keep comments only for a genuine
+  constraint the code can't express on its own (the few already in these
+  docs, e.g. *why* the relay never persists content, are exactly that
+  kind of comment, just at the design-doc level rather than in code).
+- **No duplicated branching over the same `kind`.** The `TodoItem.kind`
+  (weekly vs. ad-hoc) or message `type` discriminator
+  (`sync-protocol-design.md`) should be switched on in exactly one place
+  per concern (e.g. one factory, one router) — if the same switch/if-else
+  ladder over it starts appearing in a second place, that's the
+  duplicated-switch smell; consolidate it rather than copying it.
+
+## Enforcement
+These thresholds and rules are enforced by the linter as a required Lane 2
+CI gate (`CONTRIBUTING.md`) once there's a project to lint — until
+implementation starts on the macOS machine, this doc is the agreed target
+configuration for whoever sets up SwiftLint/ESLint, not yet a running
+check.

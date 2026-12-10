@@ -52,6 +52,33 @@ exactly what catches that before it reaches `main`.
 - A config value shown as an example inside a Markdown doc is Lane 1; the
   same config file actually consumed by a running build/deploy is Lane 2.
 
+## Development guidelines for Lane 2 work
+Beyond *when* a PR is needed, here's how work within Lane 2 is expected
+to look:
+
+- **Branch naming**: `feature/<slug>`, `fix/<slug>`, or `chore/<slug>`,
+  matching the kind of change.
+- **Commit messages**: a short imperative-mood summary line, then a body
+  explaining *what* changed and *why* — reference the relevant
+  `docs/features/*.feature` or `docs/implementation/*.md` file when the
+  change touches documented behavior, same as this repo's own doc commits
+  already do.
+- **Keep docs in sync with the same PR, not a follow-up.** If a Lane 2
+  change alters user-visible behavior or a documented technical decision,
+  update the matching `docs/features/*.feature` and/or
+  `docs/implementation/*.md` in the *same* PR. A behavior change without a
+  matching doc update isn't done, it's incomplete — don't rely on a
+  separate "update the docs later" task.
+- **Definition of done**: tests written first and green (TDD), lint clean,
+  the complexity/separation-of-concerns rules in
+  [`docs/implementation/development-guidelines.md`](docs/implementation/development-guidelines.md)
+  respected, independent review passed, docs updated where applicable, CI
+  green. "Works on my machine" is not done; green CI plus review is.
+- **Linting, code-complexity thresholds, and separation-of-concerns rules**
+  — with the reasoning behind each — are specified in
+  [`docs/implementation/development-guidelines.md`](docs/implementation/development-guidelines.md),
+  since they're technical/language-specific rather than process rules.
+
 ## Who merges what
 - Lane 1 (docs): lands directly, by convention — no merge button involved.
 - Lane 2 (code/infra): opened as a PR by whoever implemented it, reviewed
