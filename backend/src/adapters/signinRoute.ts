@@ -1,0 +1,68 @@
+import { verifyAppleIdentityToken } from "../domain/appleIdentityToken";
+import { normalizeEmail } from "../domain/email";
+import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
+import type { AppleJwksClient } from "../ports/AppleJwksClient";
+import type { AllowlistSource } from "../ports/AllowlistSource";
+import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+
+export type SigninHandlerDeps = {
+  jwksClient: AppleJwksClient;
+  allowlistSource: AllowlistSource;
+  signingKeyProvider: SigningKeyProvider;
+  issuer: string;
+  audience: string;
+  familyId: string;
+  tokenTtlSeconds: number;
+  clock?: () => Date;
+};
+
+export function createSigninHandler(
+  deps: SigninHandlerDeps,
+): (request: Request) => Promise<Response> {
+  return async (request: Request) => {
+    const identityToken = await readIdentityToken(request);
+    if (!identityToken) return rejectResponse();
+
+    const claims = await verifyIdentity(deps, identityToken);
+    if (!claims) return rejectResponse();
+
+    const allowed = await deps.allowlistSource.isAllowed(normalizeEmail(claims.email));
+    if (!allowed) return rejectResponse();
+
+    return issueRelayTokenResponse(deps, claims.sub);
+  };
+}
+
+async function readIdentityToken(request: Request): Promise<string | null> {
+  const body = await request.json().catch(() => null);
+  const identityToken = (body as { identityToken?: unknown } | null)?.identityToken;
+  return typeof identityToken === "string" ? identityToken : null;
+}
+
+async function verifyIdentity(deps: SigninHandlerDeps, token: string) {
+  const jwks = await deps.jwksClient.fetchJwks();
+  const now = deps.clock?.() ?? new Date();
+  return verifyAppleIdentityToken(token, jwks, {
+    issuer: deps.issuer,
+    audience: deps.audience,
+    now,
+  });
+}
+
+async function issueRelayTokenResponse(
+  deps: SigninHandlerDeps,
+  sub: string,
+): Promise<Response> {
+  const now = deps.clock?.() ?? new Date();
+  const relayClaims = buildRelayTokenClaims(sub, deps.familyId, now, deps.tokenTtlSeconds);
+  const signingKey = await deps.signingKeyProvider.getSigningKey();
+  const relayToken = await signRelayToken(relayClaims, signingKey);
+  return Response.json({
+    relayToken,
+    expiresAt: new Date(relayClaims.exp * 1000).toISOString(),
+  });
+}
+
+function rejectResponse(): Response {
+  return new Response(null, { status: 403 });
+}
