@@ -41,7 +41,8 @@ features reuse the same sync/auth foundation.
 
 ## Backend
 - Minimal, low-ops; an intermediary, never a data store for family content.
-- → Full design: [`docs/backend-relay-design.md`](docs/backend-relay-design.md)
+- → Component design + Cloudflare vs Azure comparison: [`docs/backend-relay-design.md`](docs/backend-relay-design.md)
+- → Stood up via Pulumi, with state stored in the cloud provider's own storage (no Pulumi Cloud backend): [`docs/infrastructure-design.md`](docs/infrastructure-design.md)
 
 ## Logout Behavior
 - Logging out wipes, immediately and completely, on that device: all

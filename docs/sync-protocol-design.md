@@ -7,20 +7,66 @@ and its consequence: a peer only receives an update if it happens to be
 connected *at the same time* as whoever published it. The protocol
 compensates with a full-state reconciliation handshake on every (re)connect.
 
+## Wire message envelope — one shape for every message
+Every message on the wire, both connection-level (auth, presence) and
+application-level (publish, reconciliation), uses the **same envelope**:
+
+```jsonc
+{
+  "type": "string",            // discriminator, see table below
+  "payload": "string",         // JSON-encoded string, shape depends on `type`
+  "timestamp": "string"        // UTC timestamp, ISO-8601, e.g. "2026-12-10T18:00:00.000Z"
+}
+```
+
+`payload` is a **string**, not a nested object — the sender
+`JSON.stringify`s the type-specific body into it, and the receiver
+`JSON.parse`s it based on `type`. Two deliberate reasons for this:
+1. Every message on the wire is structurally identical regardless of what
+   it carries, which is what "all events that go peer-to-peer need to fit
+   this message design" means in practice here.
+2. Because `payload` is opaque to the relay (and to this envelope), it's
+   straightforward to later swap a plaintext JSON string for an encrypted
+   (e.g. base64 ciphertext) string with no change to the envelope or the
+   relay's routing logic — see the end-to-end encryption open question in
+   implementation-guidance.md.
+
+`timestamp` is the envelope's own "when was this frame sent" clock — it is
+NOT the same thing as a `TodoItem`'s `updatedAt` (see ios-app-design.md),
+which is the conflict-resolution clock for that item's content and travels
+*inside* a `publish`/`full_state` payload, not at the envelope level.
+
+## `type` values and their `payload` shape
+
+| `type`               | Direction | `payload` (parsed) shape |
+|----------------------|-----------|---------------------------|
+| `auth`               | client → server | `{ "token": "<relay JWT>" }` |
+| `auth_ok`            | server → client | `{ "peerId": "p_123", "connectedPeers": ["p_456"] }` |
+| `presence`           | server → client | `{ "connectedPeers": ["p_456", "p_789"] }` |
+| `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "items": [ /* TodoItemDTO[] */ ] }` |
+| `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |
+| `full_state`         | client ↔ relay (broadcast or targeted back to requester) | `{ "senderPeerId": "p_456", "items": [ /* TodoItemDTO[] */ ] }` |
+
+`auth`/`auth_ok` are connection bootstrapping, not application data, but
+still use the same envelope for consistency — the relay doesn't need a
+second parser.
+
+An `auth` rejection is the one exception: the server closes the socket with
+no frame at all, by design (see auth-design.md — "zero data, no
+explanation").
+
 ## Connection lifecycle
 1. Client opens the WebSocket to the relay.
-2. Client sends `auth` with its short-lived relay token (issued by the auth
-   API after Sign in with Apple — see auth-design.md).
+2. Client sends an `auth` message with its short-lived relay token (issued
+   by the auth API after Sign in with Apple — see auth-design.md).
 3. Server validates the token (signature, expiry, allowlist claim baked in
    at issuance) and either:
    - Accepts: joins the connection to the room keyed by `familyId`, replies
-     `auth_ok` with the peer's assigned `peerId` and the list of currently
-     connected `peerId`s, **or**
-   - Rejects: closes the socket immediately with no payload (see
-     auth-design.md — "zero data, no explanation" is intentional).
+     `auth_ok`, **or**
+   - Rejects: closes the socket immediately with no payload.
 4. On `auth_ok`, the client immediately sends `request_full_state` to ask
    whoever else is connected to send their current view, and merges every
-   `full_state` response it receives using the merge rule below.
+   `full_state` it receives using the merge rule below.
 5. While connected, the client sends `publish` whenever the user changes
    data, and applies any `publish` it receives from other peers using the
    same merge rule.
@@ -28,46 +74,13 @@ compensates with a full-state reconciliation handshake on every (re)connect.
    reconnect with backoff on drop.
 7. On logout, disconnect immediately (see ios-app-design.md wipe routine).
 
-## Message types (JSON, one `type` tag per frame)
-
-```jsonc
-// client -> server, first message after connecting
-{ "type": "auth", "token": "<relay JWT>" }
-
-// server -> client, only on success
-{ "type": "auth_ok", "peerId": "p_123", "connectedPeers": ["p_456"] }
-
-// server -> client, informational, whenever room membership changes
-{ "type": "presence", "connectedPeers": ["p_456", "p_789"] }
-
-// client -> server -> relayed to every OTHER connected peer in the room
-{
-  "type": "publish",
-  "senderPeerId": "p_123",
-  "sentAt": "2026-12-10T18:00:00Z",
-  "items": [ /* TodoItemDTO[], see ios-app-design.md TodoItem fields */ ]
-}
-
-// client -> server -> relayed to every OTHER connected peer in the room
-{ "type": "request_full_state", "senderPeerId": "p_123" }
-
-// client -> server -> relayed to the requester (or broadcast; either works
-// since recipients just merge, and merging your own echo is a no-op)
-{
-  "type": "full_state",
-  "senderPeerId": "p_456",
-  "items": [ /* TodoItemDTO[] — this peer's entire known todo set */ ]
-}
-```
-
-The relay does not interpret `items` — it is an opaque array it forwards
-verbatim. (Optional hardening: end-to-end encrypt the `items` payload with a
-family-shared key so even relay operator logs can't read content; see
-"Open questions" in implementation-guidance.md.)
+The relay does not interpret the contents of `payload` — it reads only the
+outer envelope's `type` to decide routing (see backend-relay-design.md) and
+forwards the whole envelope verbatim to other peers in the room.
 
 ## Merge rule (deterministic, convergent)
-Applied to every incoming `TodoItemDTO`, whether from a `publish` or a
-`full_state` response, against the local copy with the same `id`:
+Applied to every `TodoItemDTO` found inside a `publish` or `full_state`
+payload, against the local copy with the same `id`:
 
 - No local copy exists → insert the incoming item.
 - Local copy exists, `incoming.updatedAt > local.updatedAt` → replace local
@@ -101,8 +114,6 @@ time, maximize how often phones overlap being connected:
 If every peer is offline when a change is published, and no peer wakes via
 background refresh or push before the publisher also disconnects, that
 specific change only becomes visible to others once the publisher is online
-at the same time as someone else (their local copy already has the change,
-so they'll propagate it on their next shared connection or `full_state`
-exchange). Nothing is ever lost from the *publisher's* device — just delayed
-until an overlap happens. This was an explicit privacy-over-latency tradeoff,
-not an oversight.
+at the same time as someone else. Nothing is ever lost from the
+*publisher's* device — just delayed until an overlap happens. This was an
+explicit privacy-over-latency tradeoff, not an oversight.

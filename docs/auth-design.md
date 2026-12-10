@@ -28,34 +28,58 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    "https://appleid.apple.com"`, `aud` equals this app's bundle id / Services
    ID, not expired.
 3. Extract `sub` from the verified token.
-4. Look up `sub` in the **allowlist** (see below). Not present → return a
-   generic rejection (e.g. HTTP 403 with an empty body, or just reset the
-   connection) — deliberately uninformative.
+4. Look up `sub` in the **allowlist**, read from the secrets manager (see
+   below) — not present → return a generic rejection (e.g. HTTP 403 with an
+   empty body) — deliberately uninformative.
 5. Present → issue a **relay token**: a JWT signed with the backend's own
    key, short-lived (e.g. 1 hour), claims `{ sub: familyMemberId, familyId,
    exp }`. Return `{ relayToken, expiresAt }` to the client.
 
-## Allowlist
-A small, admin-maintained list mapping Apple's `sub` → a human
-`familyMemberId`/display name, e.g.:
-```jsonc
-[
-  { "sub": "001234.abcd...", "familyMemberId": "bryce",  "displayName": "Bryce" },
-  { "sub": "005678.efgh...", "familyMemberId": "spouse", "displayName": "..." }
-]
-```
-Keep this as static config deployed with the backend (env var / small
-config file), not a database — it's account metadata the admin edits
-directly, not synced todo content, so persisting *this* doesn't violate the
-"no data stored in the cloud" principle (which is about family
-data/content, not about who's allowed to connect). Adding/removing a family
-member means updating this config and redeploying — acceptable at family
-scale.
+## Allowlist: source of truth and delivery pipeline
+The allowlist's *authoritative source* is a set of **GitHub Actions
+secrets** on this repo (not a file checked into source, since it names real
+people's Apple identifiers). A dedicated GitHub Actions workflow turns those
+secrets into the file the API actually reads, and lands that file's content
+in whichever secrets manager the chosen cloud provider offers — this is a
+deploy-time *publish* step, not something the API fetches from GitHub
+directly at request time.
 
-To find a new member's `sub` the first time: have them attempt sign-in once
-(it will be rejected), capture the `sub` from backend logs/a one-off debug
-endpoint, add it to the allowlist, redeploy. (Exact tooling for this is an
-implementer's call — see implementation-guidance.md open questions.)
+Concretely:
+1. **GitHub secret(s)**: store the whole allowlist as one repo/environment
+   secret, e.g. `FAMILY_ALLOWLIST_JSON`, holding the JSON array described
+   below. (A single combined secret is simpler to rotate/manage than one
+   secret per member at family scale; split into per-member secrets only if
+   that ever becomes awkward.)
+   ```jsonc
+   [
+     { "sub": "001234.abcd...", "familyMemberId": "bryce",  "displayName": "Bryce" },
+     { "sub": "005678.efgh...", "familyMemberId": "spouse", "displayName": "..." }
+   ]
+   ```
+2. **Publish workflow** (triggered manually via `workflow_dispatch` whenever
+   membership changes — secrets don't themselves trigger workflows): reads
+   `FAMILY_ALLOWLIST_JSON`, authenticates to the cloud provider (prefer
+   short-lived **OIDC federation**, not long-lived cloud keys stored as
+   GitHub secrets — see infrastructure-design.md for which providers
+   support this), and writes the JSON **as-is** into the provider's secrets
+   manager:
+   - **Azure**: `az keyvault secret set --vault-name <vault> --name
+     allowlist --value "$FAMILY_ALLOWLIST_JSON"` (Key Vault).
+   - **Cloudflare**: write it as an entry in a Workers KV namespace (or
+     Cloudflare's Secrets Store product if available at implementation
+     time) — Cloudflare Worker *bindings*-style secrets are fixed at
+     deploy time and can't be hot-updated independently, so KV/Secrets
+     Store is the right fit for "update without redeploying the Worker."
+3. **Auth API reads the allowlist from the secrets manager**, not from a
+   file baked into its deployment — on each `/auth/signin` request (or
+   cached in memory for a short TTL, e.g. 60s, to avoid a secrets-manager
+   round trip per login). This means updating who's allowed only requires
+   re-running the publish workflow, never a redeploy of the API itself.
+
+This keeps the actual family-member identifiers out of source control
+entirely (they only ever live in GitHub secrets and the cloud secrets
+manager), while still being fully automated and auditable (every allowlist
+change is a workflow run in GitHub's Actions history).
 
 ## Relay token validation (at the WebSocket layer)
 The relay (backend-relay-design.md) validates the relay token's signature
