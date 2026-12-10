@@ -1,0 +1,5 @@
+ios/*.xcodeproj/
+DerivedData/
+.build/
+*.xcuserstate
+artifacts/

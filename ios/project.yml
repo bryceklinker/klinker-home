@@ -1,0 +1,61 @@
+name: FamilySync
+options:
+  deploymentTarget:
+    iOS: "26.0"
+targets:
+  FamilySync:
+    type: application
+    platform: iOS
+    sources: [FamilySync]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync
+        DEVELOPMENT_TEAM: 8WPTB2Y46J
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Family Sync"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  FamilySyncTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [FamilySyncTests]
+    dependencies:
+      - target: FamilySync
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync.tests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_TEAM: 8WPTB2Y46J
+        TARGETED_DEVICE_FAMILY: "1"
+  FamilySyncAcceptanceTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [FamilySyncAcceptanceTests]
+    dependencies:
+      - target: FamilySync
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_TEAM: 8WPTB2Y46J
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: FamilySync
+        PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync.acceptancetests
+schemes:
+  FamilySync:
+    build:
+      targets:
+        FamilySync: all
+    test:
+      targets: [FamilySyncTests]
+  FamilySyncAcceptance:
+    build:
+      targets:
+        FamilySync: all
+    test:
+      targets: [FamilySyncAcceptanceTests]
