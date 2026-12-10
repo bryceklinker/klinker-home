@@ -12,8 +12,8 @@ implementation docs exist to satisfy.
 
 | Feature file | Covers |
 |---|---|
-| `shared-todo-list.feature` | The combined weekly + ad-hoc todo list day to day |
-| `weekly-todo-set-management.feature` | Adding/editing/pausing/removing recurring todos |
+| `shared-todo-list.feature` | The combined recurring + ad-hoc todo list day to day |
+| `recurring-todo-set-management.feature` | Adding/editing/pausing/removing recurring todos, including their recurrence interval (weekly default, bi-weekly/monthly/annually/etc. configurable) |
 | `sign-in-and-access-control.feature` | Sign in with Apple, the approved-member list, logout wipe |
 | `peer-to-peer-sync.feature` | How a change reaches other family members' phones |
 | `member-identification.feature` | Seeing which family member made a change |

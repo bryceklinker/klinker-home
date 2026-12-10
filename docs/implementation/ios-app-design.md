@@ -1,6 +1,6 @@
 # iOS App Design — Todo List (Increment 1 scope)
 
-> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`weekly-todo-set-management.feature`](../features/weekly-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache)
+> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache)
 
 Native Swift + SwiftUI, iOS only. This document is implementation guidance
 for whoever builds on the macOS machine — no code is written here.
@@ -11,13 +11,14 @@ ios/FamilySync/
   FamilySyncApp.swift          # App entry point, session/auth state root
   Features/
     Todos/
-      TodoListView.swift       # Combined weekly + ad-hoc list UI
+      TodoListView.swift       # Combined recurring + ad-hoc list UI
       TodoRowView.swift
       AddTodoView.swift
       TodoListViewModel.swift  # @Observable, talks to TodoStore
   Domain/
     TodoItem.swift              # Pure model + merge logic (see below)
-    WeeklyTemplate.swift
+    RecurringTemplate.swift
+    RecurrenceRule.swift         # unit + interval, see "Recurrence rule" below
     TodoStore.swift             # Protocol: local persistence + reconciliation entry points
   Persistence/
     SwiftDataTodoStore.swift    # SwiftData implementation of TodoStore
@@ -25,65 +26,97 @@ ios/FamilySync/
   Auth/            (increment 3 — see auth-design.md)
 FamilySyncTests/
   TodoReconciliationTests.swift # Pure-logic tests, no device/network needed
-  WeeklyRolloverTests.swift
+  RecurrenceRolloverTests.swift
 ```
 Keep `Domain/` free of SwiftData/UIKit imports — it's pure Swift logic
 (the todo model + merge/rollover algorithms). That lets the hardest logic
-(reconciliation, weekly rollover, conflict resolution) be unit tested fast
-and in isolation, independent of SwiftData, networking, or the simulator.
+(reconciliation, recurrence rollover, conflict resolution) be unit tested
+fast and in isolation, independent of SwiftData, networking, or the
+simulator.
 
 ## Data model
 
+### RecurrenceRule (how often, not a fixed "weekly")
+A recurring template's cadence is **unit + interval**, not a hardcoded
+week — weekly is just `{ unit: .week, interval: 1 }`, and it's the
+default a new template gets unless the user picks something else:
+
+| Field      | Type                                | Notes |
+|------------|--------------------------------------|-------|
+| `unit`     | `enum { day, week, month, year }`   | the kind of period |
+| `interval` | `Int` (>= 1, default `1`)           | how many `unit`s between occurrences — e.g. `unit: .week, interval: 2` is bi-weekly; `unit: .month, interval: 1` is monthly; `unit: .year, interval: 1` is annually |
+
+This deliberately stays this simple — unit + interval, not a full
+iCalendar-RRULE-style engine (no "every 2nd Tuesday" or "the last weekday
+of the month") — because nothing in `recurring-todo-set-management.feature`
+asks for that, and the "least code that meets the criteria" principle
+(`development-guidelines.md`) argues against building pattern-matching
+machinery nobody's asked for yet.
+
 ### TodoItem (the one thing that gets synced)
-| Field              | Type      | Notes |
-|---------------------|-----------|-------|
-| `id`                | `UUID`    | See deterministic-ID rule below for weekly instances |
-| `title`             | `String`  | |
-| `kind`              | `enum { weekly, adhoc }` | |
-| `weeklyTemplateId`  | `UUID?`   | set only when `kind == .weekly` |
-| `weekIdentifier`    | `String?` | ISO week, e.g. `"2026-W50"`; set only when `kind == .weekly` |
-| `isCompleted`       | `Bool`    | |
-| `isDeleted`         | `Bool`    | tombstone — see "Deletion" below |
-| `createdAt`         | `Date`    | |
-| `updatedAt`         | `Date`    | logical clock for conflict resolution — see sync-protocol-design.md |
-| `updatedByPeerId`   | `String`  | stable per-device id, used as a deterministic tiebreaker |
+| Field                 | Type      | Notes |
+|------------------------|-----------|-------|
+| `id`                   | `UUID`    | See deterministic-ID rule below for recurring instances |
+| `title`                | `String`  | |
+| `kind`                 | `enum { recurring, adhoc }` | |
+| `recurringTemplateId`  | `UUID?`   | set only when `kind == .recurring` |
+| `periodIdentifier`     | `String?` | identifies which occurrence period this instance belongs to (see "Recurrence rollover" below); set only when `kind == .recurring` |
+| `isCompleted`          | `Bool`    | |
+| `isDeleted`            | `Bool`    | tombstone — see "Deletion" below |
+| `createdAt`            | `Date`    | |
+| `updatedAt`            | `Date`    | logical clock for conflict resolution — see sync-protocol-design.md |
+| `updatedByPeerId`      | `String`  | stable per-device id, used as a deterministic tiebreaker |
 
-### WeeklyTemplate (the recurring definition, not an instance)
-| Field              | Type     | Notes |
-|--------------------|----------|-------|
-| `id`               | `UUID`   | |
-| `title`             | `String` | |
-| `order`             | `Int`    | display ordering |
-| `isActive`          | `Bool`   | paused — stops future weekly rollover without removing it from the management list or touching already-created instances |
-| `isDeleted`         | `Bool`   | tombstone — permanently removed, same pattern as `TodoItem.isDeleted` below |
-| `updatedAt`         | `Date`   | same conflict-resolution treatment as TodoItem |
-| `updatedByPeerId`   | `String` | same conflict-resolution treatment as TodoItem |
+### RecurringTemplate (the recurring definition, not an instance)
+| Field              | Type             | Notes |
+|--------------------|------------------|-------|
+| `id`               | `UUID`           | |
+| `title`             | `String`         | |
+| `order`             | `Int`            | display ordering |
+| `recurrenceRule`    | `RecurrenceRule` | defaults to weekly (`{ unit: .week, interval: 1 }`) unless the user chooses otherwise |
+| `anchorDate`        | `Date`           | set once at creation, never recomputed — the fixed reference point every period is counted from (see "Recurrence rollover" below); this is what makes period computation deterministic across devices |
+| `isActive`          | `Bool`           | paused — stops future rollover without removing it from the management list or touching already-created instances |
+| `isDeleted`         | `Bool`           | tombstone — permanently removed, same pattern as `TodoItem.isDeleted` below |
+| `updatedAt`         | `Date`           | same conflict-resolution treatment as TodoItem |
+| `updatedByPeerId`   | `String`         | same conflict-resolution treatment as TodoItem |
 
-## Maintaining the weekly template set
+## Maintaining the recurring template set
 There is no admin/permission concept anywhere in this design — **any
 signed-in family member can add, edit, pause, or remove items in the
-recurring weekly set**, the same trust level they already have over ad-hoc
-todos. `WeeklyTemplate` changes are family content like everything else, so
+recurring set, and choose or change each one's recurrence interval** —
+the same trust level they already have over ad-hoc todos.
+`RecurringTemplate` changes are family content like everything else, so
 they sync over the exact same `publish`/`full_state` path as `TodoItem`
 (see sync-protocol-design.md) and resolve with the identical
-last-write-wins merge rule — no special-casing needed.
+last-write-wins merge rule — no special-casing needed, including for
+`recurrenceRule` itself (it's just another field on the template).
 
-UI: a distinct "Manage Weekly Todos" screen, separate from the combined
-list the user checks items off on day-to-day (that list only ever shows
-*instances*, not templates). From it:
-- **Add**: creates a new `WeeklyTemplate` (title + order, `isActive =
-  true`) and immediately runs the rollover routine for just that template
-  against the current week, so it shows up in the combined list right
-  away rather than waiting for next week's boundary.
+UI: a distinct "Manage Recurring Todos" screen, separate from the
+combined list the user checks items off on day-to-day (that list only
+ever shows *instances*, not templates). From it:
+- **Add**: creates a new `RecurringTemplate` (title + order,
+  `recurrenceRule` defaulting to weekly unless the user picks a different
+  unit/interval, `anchorDate = now`, `isActive = true`) and immediately
+  runs the rollover routine for just that template against its current
+  period, so it shows up in the combined list right away rather than
+  waiting for the next period boundary.
 - **Edit title/order**: updates the template going forward only. A
   `TodoItem` instance snapshots its `title` at creation time (same as an
   ad-hoc item) rather than live-joining to the template — so renaming a
-  template doesn't retroactively rewrite what a past or current week's
-  instance displayed; the new title takes effect starting the next week a
-  fresh instance is rolled over.
-- **Pause** (`isActive = false`): stops future weeks from getting a new
+  template doesn't retroactively rewrite what a past or current period's
+  instance displayed; the new title takes effect starting the next period
+  a fresh instance is rolled over.
+- **Change the recurrence interval**: updates `recurrenceRule` going
+  forward only, same reasoning as a title edit — the current period's
+  already-created instance is untouched, and the *next* period computed
+  from `anchorDate` uses the new rule. Because period computation is a
+  pure function of `(anchorDate, recurrenceRule, now)` (see "Recurrence
+  rollover" below), changing the rule doesn't require migrating or
+  recomputing anything about past instances — the arithmetic simply
+  starts producing different-sized periods from here on.
+- **Pause** (`isActive = false`): stops future periods from getting a new
   instance; does not touch any instance already created for the current
-  or past weeks.
+  or past periods.
 - **Remove** (`isDeleted = true`, tombstone): disappears from the
   management screen for everyone once synced, and stops future rollover.
   Already-created instances are untouched and remain completable — they're
@@ -97,27 +130,48 @@ One inherent limitation, consistent with the rest of this design's
 accepted tradeoffs: if two family members independently add what is
 conceptually "the same" new template while both offline, they get two
 separate templates (different random `id`s — unlike the deterministic
-per-week *instance* ID below, a brand-new template has no natural key to
+per-period *instance* ID below, a brand-new template has no natural key to
 dedupe against). Nothing automatically merges them; whoever notices removes
 the duplicate. This is the same category of offline-partition tradeoff
 already accepted for message delivery in sync-protocol-design.md, not a new
 problem.
 
-## Weekly rollover — deterministic instance IDs
+## Recurrence rollover — deterministic instance IDs
 Every time the app becomes active (foreground, or a background sync pass),
-it computes the current ISO week identifier and, for every active
-`WeeklyTemplate`, ensures a `TodoItem` instance exists for that
-`(templateId, weekIdentifier)` pair.
+and for every active `RecurringTemplate`, it computes that template's
+**current period index** and ensures a `TodoItem` instance exists for the
+`(templateId, periodIndex)` pair.
 
-**Critical design point:** derive the instance's `id` deterministically from
-`(templateId, weekIdentifier)` — e.g. a UUID v5/namespace-hash of the two
-values concatenated — rather than a random UUID. Two family members' phones
-independently rolling over the same week while both offline will then
+The period index is a pure function of `(anchorDate, recurrenceRule, now)`,
+computed identically by every peer with no coordination needed:
+- `unit: .day` — `floor(daysBetween(anchorDate, now) / interval)`
+- `unit: .week` — `floor(daysBetween(anchorDate, now) / 7 / interval)`
+  (so weekly is `interval: 1` here, and this is exactly the ISO-week-like
+  behavior the original weekly-only design had; bi-weekly is the same
+  arithmetic with `interval: 2`)
+- `unit: .month` — `floor(monthsBetween(anchorDate, now) / interval)`
+  (calendar-month arithmetic, not a fixed day count, since months vary in
+  length)
+- `unit: .year` — `floor(yearsBetween(anchorDate, now) / interval)`
+
+`periodIdentifier` is just that index, stringified (e.g. `"42"`) — it
+doesn't need to encode the unit or interval itself, since it's always
+interpreted alongside its own template's `recurrenceRule` and `anchorDate`,
+never compared across different templates.
+
+**Critical design point, unchanged from the original weekly-only
+design:** derive the instance's `id` deterministically from `(templateId,
+periodIdentifier)` — e.g. a UUID v5/namespace-hash of the two values
+concatenated — rather than a random UUID. Two family members' phones
+independently rolling over the same period while both offline will then
 generate items with the *same id*, so when they reconnect, reconciliation
 naturally treats them as the same item (deduped by `id`, resolved by the
 normal `updatedAt` merge) instead of creating duplicate todos for the same
-week. This is the one place a naive implementation would silently create
-visible duplicates for the user.
+period. This is the one place a naive implementation would silently
+create visible duplicates for the user — and it holds regardless of which
+unit/interval a given template uses, since the deterministic-ID trick only
+ever depends on `(templateId, periodIdentifier)`, not on what produced
+that identifier.
 
 ## Deletion (tombstones)
 There is no server-side storage to "delete from," so a deletion is modeled

@@ -12,7 +12,7 @@
 
 These rules exist for one concrete reason that keeps coming up elsewhere
 in this repo's own docs: `implementation-guidance.md`'s testing strategy
-depends on the hardest logic (the sync merge rule, weekly rollover, the
+depends on the hardest logic (the sync merge rule, recurrence rollover, the
 auth allow/deny decision) being pure, small, and isolated enough to unit
 test without a device, simulator, or network. Every rule below is in
 service of keeping that true — none of this is style for its own sake.
@@ -98,8 +98,8 @@ Framework-facing code is a thin adapter around it, never where the logic
 itself lives.
 
 Concretely, per `ios-app-design.md`'s project layout:
-- `Domain/` (the `TodoItem`/`WeeklyTemplate` models, the merge rule, the
-  weekly-rollover algorithm) imports nothing from SwiftUI, SwiftData, or
+- `Domain/` (the `TodoItem`/`RecurringTemplate` models, the merge rule, the
+  recurrence-rollover algorithm) imports nothing from SwiftUI, SwiftData, or
   Network — see `sync-protocol-design.md`'s merge rule and
   `ios-app-design.md`'s rollover logic, both specified as pure functions
   over plain data for exactly this reason.
@@ -124,7 +124,7 @@ concern's resources can be reviewed without wading through all of them.
 **Why this is enforced here, not just encouraged:** this is the specific
 property that makes `implementation-guidance.md`'s testing strategy
 possible at all — "write fast, plentiful unit tests for the merge rule and
-weekly rollover first, no device/simulator/network needed." If that logic
+recurrence rollover first, no device/simulator/network needed." If that logic
 were entangled with SwiftUI, SwiftData, or live HTTP calls, every test of
 it would need a simulator or a real network, which is slower, flakier, and
 in this orchestration environment (no Xcode — see `implementation-guidance.md`)
@@ -152,7 +152,7 @@ the rest of these docs already assume.
   docs, e.g. *why* the relay never persists content, are exactly that
   kind of comment, just at the design-doc level rather than in code).
 - **No duplicated branching over the same `kind`.** The `TodoItem.kind`
-  (weekly vs. ad-hoc) or message `type` discriminator
+  (recurring vs. ad-hoc) or message `type` discriminator
   (`sync-protocol-design.md`) should be switched on in exactly one place
   per concern (e.g. one factory, one router) — if the same switch/if-else
   ladder over it starts appearing in a second place, that's the

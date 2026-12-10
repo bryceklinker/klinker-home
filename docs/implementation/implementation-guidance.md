@@ -27,7 +27,7 @@ the handoff checklist.
 This mirrors ARCHITECTURE.md's roadmap, reframed as a build order (not
 something executed in this session):
 1. **iOS app scaffold + local todo list** (ios-app-design.md) — no
-   networking, no login. Get the data model, weekly rollover, and UI
+   networking, no login. Get the data model, recurrence rollover, and UI
    solid and unit-tested first; it's the foundation everything else syncs.
 2. **Infrastructure bootstrap + backend** (infrastructure-design.md,
    backend-relay-design.md): the one-time state-storage bootstrap, then the
@@ -64,7 +64,7 @@ something executed in this session):
 
 ## Testing strategy
 The highest-value tests are the ones that need no device, simulator, or
-network: the `TodoItem`/`WeeklyTemplate` merge rule and weekly-rollover
+network: the `TodoItem`/`RecurringTemplate` merge rule and recurrence-rollover
 deterministic-ID logic (sync-protocol-design.md, ios-app-design.md) are
 pure Swift functions over plain data — write these as fast, plentiful unit
 tests first (classic TDD: red, green, refactor), independent of SwiftData

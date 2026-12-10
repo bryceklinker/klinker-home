@@ -11,7 +11,7 @@ the user-facing behavior this doc is satisfying.
 
 | Doc | Covers |
 |---|---|
-| `ios-app-design.md` | iOS project layout, data model, weekly rollover, local persistence, logout wipe |
+| `ios-app-design.md` | iOS project layout, data model, recurrence rollover (configurable interval), local persistence, logout wipe |
 | `sync-protocol-design.md` | WebSocket message envelope, merge rule, background wake strategy |
 | `auth-design.md` | Sign in with Apple flow, allowlist pipeline, relay token issuance |
 | `backend-relay-design.md` | Relay/auth API component shape on Azure (Container Apps + Web PubSub + Key Vault) |
