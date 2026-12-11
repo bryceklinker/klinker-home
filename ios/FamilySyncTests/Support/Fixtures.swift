@@ -25,3 +25,15 @@ func sampleTemplate(
         updatedByPeerId: "peer-creator"
     )
 }
+
+final class FixedClock {
+    var now: Date
+
+    init(now: Date) {
+        self.now = now
+    }
+
+    func advance(days: Int) {
+        now += TimeInterval(days) * 86400
+    }
+}
