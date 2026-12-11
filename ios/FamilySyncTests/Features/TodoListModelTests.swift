@@ -19,6 +19,14 @@ private func makeContext(
 }
 
 @MainActor
+private func listAfterAddingWeekly(starting start: CalendarDay = today, context: AppContext) -> TodoListModel {
+    let list = TodoListModel(context: context)
+    _ = RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: start)
+    list.refresh()
+    return list
+}
+
+@MainActor
 private final class FailingStore: TodoStore {
     struct Failure: Error {}
 
@@ -58,30 +66,21 @@ private final class FailingStore: TodoStore {
 
 @MainActor
 @Test func givenFutureStart_whenAddRecurringThenRefresh_thenNotVisible() throws {
-    let context = try makeContext()
-    let list = TodoListModel(context: context)
-    _ = RecurringTemplatesModel(context: context).addRecurring(title: "Later", rule: .weekly, start: day(2026, 12, 13))
-    list.refresh()
+    let list = try listAfterAddingWeekly(starting: day(2026, 12, 13), context: makeContext())
     #expect(list.visible.isEmpty)
 }
 
 @MainActor
 @Test func givenEveningInChicago_whenStartIsTomorrowInUTC_thenNotYetVisible() throws {
     let context = try makeContext(clock: FixedClock(now: Date(timeIntervalSince1970: 1_796_958_000)))
-    let list = TodoListModel(context: context)
-    let templates = RecurringTemplatesModel(context: context)
-    _ = templates.addRecurring(title: "Tomorrow", rule: .weekly, start: day(2026, 12, 11))
-    list.refresh()
+    let list = listAfterAddingWeekly(starting: day(2026, 12, 11), context: context)
     #expect(list.visible.isEmpty)
 }
 
 @MainActor
 @Test func givenCompletedWeeklyInstance_whenClockAdvancesAWeekAndRefresh_thenNewIncompleteInstance() throws {
     let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
-    let context = try makeContext(clock: clock)
-    let list = TodoListModel(context: context)
-    _ = RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: today)
-    list.refresh()
+    let list = try listAfterAddingWeekly(context: makeContext(clock: clock))
     let first = try #require(list.visible.first)
     list.toggleCompleted(first.id)
     clock.advance(days: 7)
@@ -94,10 +93,7 @@ private final class FailingStore: TodoStore {
 
 @MainActor
 @Test func givenCompletedInstance_whenRefreshInSamePeriod_thenStaysCompleted() throws {
-    let context = try makeContext()
-    let list = TodoListModel(context: context)
-    _ = RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: today)
-    list.refresh()
+    let list = try listAfterAddingWeekly(context: makeContext())
     try list.toggleCompleted(#require(list.visible.first).id)
     list.refresh()
     #expect(list.visible.map(\.isCompleted) == [true])
