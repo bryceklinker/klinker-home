@@ -11,3 +11,26 @@ struct RecurringTemplate: Identifiable, Hashable, Sendable, SyncRecord {
     var updatedAt: Date
     var updatedByPeerId: String
 }
+
+extension RecurringTemplate {
+    func changingRule(to rule: RecurrenceRule, today: CalendarDay, stamp: EditStamp) -> RecurringTemplate {
+        let newAnchor = nextPeriodStart(today: today)
+        return edited(by: stamp) {
+            $0.recurrenceRule = rule
+            $0.anchorDate = newAnchor
+        }
+    }
+
+    func nextOccurrence(today: CalendarDay) -> CalendarDay? {
+        guard isActive, !isDeleted else { return nil }
+        return nextPeriodStart(today: today)
+    }
+
+    private func nextPeriodStart(today: CalendarDay) -> CalendarDay {
+        guard anchorDate <= today else { return anchorDate }
+        guard let period = currentPeriod(anchor: anchorDate, rule: recurrenceRule, today: today) else {
+            preconditionFailure("A template whose anchor has arrived always has a current period")
+        }
+        return period.end
+    }
+}
