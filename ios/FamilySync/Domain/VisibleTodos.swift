@@ -7,7 +7,7 @@ func visibleTodos(_ items: [TodoItem], today: CalendarDay) -> [TodoItem] {
 }
 
 private func hasPeriodEnded(_ item: TodoItem, today: CalendarDay) -> Bool {
-    guard item.kind == .recurring, let periodEnd = item.periodEnd else { return false }
+    guard let periodEnd = item.periodEnd else { return false }
     return periodEnd <= today
 }
 

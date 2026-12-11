@@ -3,6 +3,8 @@ import Testing
 
 private let monthly = RecurrenceRule(unit: .month, interval: 1)
 private let yearly = RecurrenceRule(unit: .year, interval: 1)
+private let changedToMonthlyOnDec10 = sampleTemplate(anchor: day(2026, 12, 2))
+    .changingRule(to: monthly, today: day(2026, 12, 10), stamp: stamp)
 
 @Test func givenStartedWeeklyTemplate_whenRuleChanged_thenReanchoredAtEndOfCurrentPeriodAndStamped() {
     let template = sampleTemplate(anchor: day(2026, 12, 2))
@@ -14,15 +16,11 @@ private let yearly = RecurrenceRule(unit: .year, interval: 1)
 }
 
 @Test func givenRuleChangedMidPeriod_whenDueInstanceSameDay_thenNothingNewIsDue() {
-    let edited = sampleTemplate(anchor: day(2026, 12, 2))
-        .changingRule(to: monthly, today: day(2026, 12, 10), stamp: stamp)
-    #expect(dueInstance(for: edited, today: day(2026, 12, 10), stamp: stamp) == nil)
+    #expect(dueInstance(for: changedToMonthlyOnDec10, today: day(2026, 12, 10), stamp: stamp) == nil)
 }
 
 @Test func givenRuleChanged_whenNewAnchorArrives_thenFirstNewPeriodStartsThere() {
-    let edited = sampleTemplate(anchor: day(2026, 12, 2))
-        .changingRule(to: monthly, today: day(2026, 12, 10), stamp: stamp)
-    let instance = dueInstance(for: edited, today: day(2026, 12, 16), stamp: stamp)
+    let instance = dueInstance(for: changedToMonthlyOnDec10, today: day(2026, 12, 16), stamp: stamp)
     #expect(instance?.periodIdentifier == "2026-12-16")
     #expect(instance?.periodEnd == day(2027, 1, 16))
 }
@@ -37,8 +35,7 @@ private let yearly = RecurrenceRule(unit: .year, interval: 1)
 }
 
 @Test func givenSecondRuleChangeInSamePeriod_whenChanged_thenAnchorFromFirstChangeKept() {
-    let edited = sampleTemplate(anchor: day(2026, 12, 2))
-        .changingRule(to: monthly, today: day(2026, 12, 10), stamp: stamp)
+    let edited = changedToMonthlyOnDec10
         .changingRule(to: yearly, today: day(2026, 12, 11), stamp: stamp)
     #expect(edited.anchorDate == day(2026, 12, 16))
     #expect(edited.recurrenceRule == yearly)
