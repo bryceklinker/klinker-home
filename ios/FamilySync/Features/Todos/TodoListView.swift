@@ -13,7 +13,8 @@ struct TodoListView: View {
             list
                 .navigationTitle("Family Sync")
                 .navigationDestination(for: UUID.self) { TodoDetailView(itemID: $0) }
-                .navigationDestination(isPresented: $isManaging) { Text("Manage Recurring Todos") }
+                .navigationDestination(isPresented: $isManaging) { ManageRecurringView() }
+                .onChange(of: isManaging) { if !isManaging { model.refresh() } }
                 .toolbar { toolbar }
                 .sheet(isPresented: $isAdding) { AddTodoView() }
                 .errorAlert($model.errorMessage)

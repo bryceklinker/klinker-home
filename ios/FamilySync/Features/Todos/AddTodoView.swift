@@ -5,10 +5,14 @@ struct AddTodoView: View {
     @Environment(RecurringTemplatesModel.self) private var templates
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
-    @State private var repeats = false
+    @State private var repeats: Bool
     @State private var unit = RecurrenceUnit.week
     @State private var interval = 1
     @State private var start = Date()
+
+    init(startsRepeating: Bool = false) {
+        _repeats = State(initialValue: startsRepeating)
+    }
 
     var body: some View {
         NavigationStack {
