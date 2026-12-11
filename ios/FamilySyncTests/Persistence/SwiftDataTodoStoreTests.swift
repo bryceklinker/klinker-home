@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-private let stamp = EditStamp(now: Date(timeIntervalSince1970: 1000), peerId: "peer-a")
+private let storeStamp = EditStamp(now: Date(timeIntervalSince1970: 1000), peerId: "peer-a")
 private let templateId = UUID()
 
 private let recurringItem = TodoItem(
@@ -14,9 +14,9 @@ private let recurringItem = TodoItem(
     periodEnd: day(2027, 4, 30),
     isCompleted: false,
     isDeleted: false,
-    createdAt: stamp.now,
-    updatedAt: stamp.now,
-    updatedByPeerId: stamp.peerId
+    createdAt: storeStamp.now,
+    updatedAt: storeStamp.now,
+    updatedByPeerId: storeStamp.peerId
 )
 
 private let quarterlyTemplate = RecurringTemplate(
@@ -27,8 +27,8 @@ private let quarterlyTemplate = RecurringTemplate(
     anchorDate: day(2027, 1, 31),
     isActive: true,
     isDeleted: false,
-    updatedAt: stamp.now,
-    updatedByPeerId: stamp.peerId
+    updatedAt: storeStamp.now,
+    updatedByPeerId: storeStamp.peerId
 )
 
 @MainActor
@@ -42,7 +42,7 @@ private let quarterlyTemplate = RecurringTemplate(
 @Test func givenStoredItem_whenCompletedAndUpsertedAgain_thenOneCompletedItemRemains() throws {
     let store = try SwiftDataTodoStore.inMemory()
     try store.upsert(recurringItem)
-    try store.upsert(recurringItem.edited(by: stamp) { $0.isCompleted = true })
+    try store.upsert(recurringItem.edited(by: storeStamp) { $0.isCompleted = true })
     let items = try store.items()
     #expect(items.count == 1)
     #expect(items.first?.isCompleted == true)
