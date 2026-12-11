@@ -101,15 +101,27 @@ scanning in CI) every Dockerfile in this repo follows, starting with this
 one.
 
 The auth API's Dockerfile bases on an official **Bun** image (e.g.
-`oven/bun`) — a plain Bun HTTP server, no framework needed for one small
-stateless endpoint. The built image is pushed to **GitHub Container
-Registry (`ghcr.io`)**, not Azure Container Registry: ACR has no
-always-free SKU (another "no free option" case like Key Vault/Storage in
-the table above), while GHCR is already free for this repo within
-GitHub's own limits and keeps the registry in the same place as the CI
-that builds it. The infra-deploy workflow (below) builds and pushes the
-image, then Pulumi's Container App resource references the `ghcr.io` image
-tag and is given pull credentials (a GitHub PAT scoped to `read:packages`,
+`oven/bun`). The HTTP layer runs on **Elysia** (a Bun-native web
+framework), not a hand-rolled router — this backend is expected to grow
+well beyond the single `/auth/signin` endpoint over time (more routes as
+features arrive), and Elysia's routing/plugin/validation conventions are
+what keep adding each new endpoint low-friction rather than re-deriving
+request parsing and route matching by hand as the surface grows. Elysia
+is itself a Bun package with no separate runtime dependency, so it adds
+no new base image or deployment concern — only a dependency in
+`package.json`. Elysia sits entirely in the HTTP-adapter layer
+(`development-guidelines.md`'s separation-of-concerns rule): the pure
+domain logic (token verification, the allow/deny decision, relay-token
+construction) has zero Elysia import, so it stays exactly as
+fast-unit-testable as before — only the thin routing/wiring layer knows
+Elysia exists. The built image is pushed to **GitHub Container Registry
+(`ghcr.io`)**, not Azure Container Registry: ACR has no always-free SKU
+(another "no free option" case like Key Vault/Storage in the table
+above), while GHCR is already free for this repo within GitHub's own
+limits and keeps the registry in the same place as the CI that builds
+it. The infra-deploy workflow (below) builds and pushes the image, then
+Pulumi's Container App resource references the `ghcr.io` image tag and
+is given pull credentials (a GitHub PAT scoped to `read:packages`,
 stored in Key Vault or as a Container App secret) to fetch it.
 
 ## CI integration (GitHub Actions)
