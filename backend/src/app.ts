@@ -1,12 +1,14 @@
+import { Elysia } from "elysia";
+
 export type AppDeps = {
   signinHandler: (request: Request) => Promise<Response>;
 };
 
 export function createApp(deps: AppDeps): (request: Request) => Promise<Response> {
-  return async (request: Request) => {
-    if (request.method === "POST" && new URL(request.url).pathname === "/auth/signin") {
-      return deps.signinHandler(request);
-    }
-    return new Response(null, { status: 404 });
-  };
+  const elysia = new Elysia()
+    .post("/auth/signin", ({ request }) => deps.signinHandler(request))
+    .onError(({ code }) => {
+      if (code === "NOT_FOUND") return new Response(null, { status: 404 });
+    });
+  return (request: Request) => elysia.handle(request);
 }
