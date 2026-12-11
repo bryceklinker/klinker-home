@@ -20,6 +20,13 @@ struct CalendarDay: Hashable, Comparable, Sendable {
         self.date = date
     }
 
+    init?(identifier: String) {
+        let parts = identifier.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        self.init(year: parts[0], month: parts[1], day: parts[2])
+        guard self.identifier == identifier else { return nil }
+    }
+
     init(containing instant: Date, in timeZone: TimeZone) {
         self.init(Calendar.utc.dateComponents(in: timeZone, from: instant))
     }

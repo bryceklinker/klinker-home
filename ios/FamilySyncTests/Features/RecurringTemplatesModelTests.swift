@@ -27,3 +27,95 @@ private let today = day(2026, 12, 10)
     _ = templates.addRecurring(title: "Trash", rule: .weekly, start: today)
     #expect(templates.errorMessage != nil)
 }
+
+@MainActor
+private struct WeeklyPlants {
+    let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
+    let list: TodoListModel
+    let templates: RecurringTemplatesModel
+    let templateID: UUID
+    let instance: TodoItem
+
+    init(rule: RecurrenceRule = .weekly, start: CalendarDay = today) throws {
+        let context = try makeContext(clock: clock)
+        list = TodoListModel(context: context)
+        templates = RecurringTemplatesModel(context: context)
+        _ = templates.addRecurring(title: "Water the plants", rule: rule, start: start)
+        list.refresh()
+        templateID = try #require(templates.templates.first).id
+        instance = try #require(list.visible.first)
+    }
+
+    func advanceAndRefresh(days: Int) {
+        clock.advance(days: days)
+        list.refresh()
+    }
+}
+
+@MainActor
+@Test func givenContext_whenTodayRead_thenLocalDayOfTheClock() throws {
+    #expect(try RecurringTemplatesModel(context: makeContext()).today == today)
+}
+
+@MainActor
+@Test func givenWeeklyInstance_whenTemplateRenamed_thenCurrentKeepsTitleAndNextPeriodUsesNewTitle() throws {
+    let plants = try WeeklyPlants()
+    #expect(plants.templates.rename(plants.templateID, to: " Water the garden "))
+    plants.list.refresh()
+    #expect(plants.list.visible.map(\.title) == ["Water the plants"])
+    #expect(plants.templates.template(id: plants.templateID)?.title == "Water the garden")
+    plants.advanceAndRefresh(days: 7)
+    #expect(plants.list.visible.map(\.title) == ["Water the garden"])
+}
+
+@MainActor
+@Test func givenTemplate_whenRenamedBlank_thenRejectedAndUnchanged() throws {
+    let plants = try WeeklyPlants()
+    #expect(!plants.templates.rename(plants.templateID, to: "  "))
+    #expect(plants.templates.template(id: plants.templateID)?.title == "Water the plants")
+}
+
+@MainActor
+@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenCurrentInstanceKept() throws {
+    let plants = try WeeklyPlants(rule: RecurrenceRule(unit: .month, interval: 1), start: day(2026, 12, 1))
+    let yearly = RecurrenceRule(unit: .year, interval: 1)
+    plants.templates.changeRule(plants.templateID, to: yearly)
+    plants.list.refresh()
+    #expect(plants.list.visible == [plants.instance])
+    #expect(plants.templates.template(id: plants.templateID)?.recurrenceRule == yearly)
+    #expect(plants.templates.template(id: plants.templateID)?.updatedByPeerId == "peer-test")
+}
+
+@MainActor
+@Test func givenWeeklyInstance_whenPaused_thenCurrentStaysAndNoFutureInstances() throws {
+    let plants = try WeeklyPlants()
+    plants.templates.setPaused(plants.templateID, true)
+    plants.list.refresh()
+    #expect(plants.list.visible == [plants.instance])
+    plants.advanceAndRefresh(days: 7)
+    #expect(plants.list.visible.isEmpty)
+}
+
+@MainActor
+@Test func givenPausedTemplate_whenResumed_thenRolloverRestored() throws {
+    let plants = try WeeklyPlants()
+    plants.templates.setPaused(plants.templateID, true)
+    plants.advanceAndRefresh(days: 7)
+    #expect(plants.list.visible.isEmpty)
+    plants.templates.setPaused(plants.templateID, false)
+    plants.list.refresh()
+    #expect(plants.list.visible.map(\.title) == ["Water the plants"])
+    #expect(plants.list.visible.map(\.id) != [plants.instance.id])
+}
+
+@MainActor
+@Test func givenWeeklyInstance_whenTemplateRemoved_thenTemplateHiddenButInstanceStaysToggleable() throws {
+    let plants = try WeeklyPlants()
+    plants.templates.remove(plants.templateID)
+    #expect(plants.templates.templates.isEmpty)
+    #expect(plants.templates.template(id: plants.templateID) == nil)
+    plants.list.refresh()
+    plants.list.toggleCompleted(plants.instance.id)
+    #expect(plants.list.visible.map(\.id) == [plants.instance.id])
+    #expect(plants.list.visible.map(\.isCompleted) == [true])
+}

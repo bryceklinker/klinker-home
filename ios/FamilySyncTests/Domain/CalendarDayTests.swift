@@ -33,3 +33,17 @@ private func zone(_ identifier: String) throws -> TimeZone {
     let today = try CalendarDay(containing: instant("2026-03-01T03:00:00Z"), in: zone("America/Chicago"))
     #expect(today == day(2026, 2, 28))
 }
+
+@Test func givenIdentifier_whenParsed_thenRoundTrips() throws {
+    #expect(CalendarDay(identifier: "2026-03-07") == day(2026, 3, 7))
+    #expect(try #require(CalendarDay(identifier: "2026-03-07")).identifier == "2026-03-07")
+}
+
+@Test(arguments: ["bad", "2026-02-30", "2026-3-7x", ""])
+func givenMalformedIdentifier_whenParsed_thenNil(identifier: String) {
+    #expect(CalendarDay(identifier: identifier) == nil)
+}
+
+@Test func givenCalendarDay_whenDisplayed_thenShowsItsOwnDateWhateverTheLocalZone() {
+    #expect(day(2026, 12, 10).displayText == "Dec 10, 2026")
+}
