@@ -1,5 +1,6 @@
 @testable import FamilySync
 import Foundation
+import Testing
 
 let stamp = EditStamp(now: Date(timeIntervalSince1970: 1_800_000_000), peerId: "peer-A")
 
@@ -36,4 +37,29 @@ final class FixedClock {
     func advance(days: Int) {
         now += TimeInterval(days) * 86400
     }
+}
+
+@MainActor
+func makeContext(
+    clock: FixedClock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800)),
+    store: (any TodoStore)? = nil
+) throws -> AppContext {
+    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
+    return try AppContext(
+        store: store ?? SwiftDataTodoStore.inMemory(),
+        peerId: "peer-test",
+        now: { clock.now },
+        timeZone: { chicago }
+    )
+}
+
+@MainActor
+final class FailingStore: TodoStore {
+    struct Failure: Error {}
+
+    func items() throws -> [TodoItem] { throw Failure() }
+    func templates() throws -> [RecurringTemplate] { throw Failure() }
+    func item(id _: UUID) throws -> TodoItem? { throw Failure() }
+    func upsert(_: TodoItem) throws { throw Failure() }
+    func upsert(_: RecurringTemplate) throws { throw Failure() }
 }

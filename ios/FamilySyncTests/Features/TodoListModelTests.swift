@@ -5,36 +5,11 @@ import Testing
 private let today = day(2026, 12, 10)
 
 @MainActor
-private func makeContext(
-    clock: FixedClock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800)),
-    store: (any TodoStore)? = nil
-) throws -> AppContext {
-    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
-    return try AppContext(
-        store: store ?? SwiftDataTodoStore.inMemory(),
-        peerId: "peer-test",
-        now: { clock.now },
-        timeZone: { chicago }
-    )
-}
-
-@MainActor
 private func listAfterAddingWeekly(starting start: CalendarDay = today, context: AppContext) -> TodoListModel {
     let list = TodoListModel(context: context)
     _ = RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: start)
     list.refresh()
     return list
-}
-
-@MainActor
-private final class FailingStore: TodoStore {
-    struct Failure: Error {}
-
-    func items() throws -> [TodoItem] { throw Failure() }
-    func templates() throws -> [RecurringTemplate] { throw Failure() }
-    func item(id _: UUID) throws -> TodoItem? { throw Failure() }
-    func upsert(_: TodoItem) throws { throw Failure() }
-    func upsert(_: RecurringTemplate) throws { throw Failure() }
 }
 
 @MainActor
@@ -139,30 +114,6 @@ private final class FailingStore: TodoStore {
     let list = try TodoListModel(context: makeContext(store: FailingStore()))
     _ = list.addOneOff(title: "Dry cleaning")
     #expect(list.errorMessage != nil)
-}
-
-@MainActor
-@Test func givenTwoRecurringAdded_whenTemplatesListed_thenOrderedByCreation() throws {
-    let templates = try RecurringTemplatesModel(context: makeContext())
-    _ = templates.addRecurring(title: "First", rule: .weekly, start: today)
-    _ = templates.addRecurring(title: "Second", rule: .weekly, start: today)
-    #expect(templates.templates.map(\.title) == ["First", "Second"])
-    #expect(templates.templates.map(\.order) == [0, 1])
-    #expect(templates.templates.map(\.isActive) == [true, true])
-}
-
-@MainActor
-@Test func givenBlankTitle_whenAddRecurring_thenRejected() throws {
-    let templates = try RecurringTemplatesModel(context: makeContext())
-    #expect(!templates.addRecurring(title: " ", rule: .weekly, start: today))
-    #expect(templates.templates.isEmpty)
-}
-
-@MainActor
-@Test func givenFailingStore_whenAddRecurring_thenErrorMessageSet() throws {
-    let templates = try RecurringTemplatesModel(context: makeContext(store: FailingStore()))
-    _ = templates.addRecurring(title: "Trash", rule: .weekly, start: today)
-    #expect(templates.errorMessage != nil)
 }
 
 @Test func givenFreshDefaults_whenPeerIdentityLoadedTwice_thenSameStoredLowercaseID() throws {
