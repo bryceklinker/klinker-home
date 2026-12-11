@@ -4,11 +4,11 @@ import type { AllowlistSource } from "../ports/AllowlistSource";
 
 export type AllowlistEnv = Readonly<Record<string, string | undefined>>;
 
-export function createEnvAllowlistSource(env: AllowlistEnv): AllowlistSource {
-  return {
-    async isAllowed(email: string): Promise<boolean> {
-      const allowlist = parseAllowlist(env["FAMILY_ALLOWED_EMAILS"] ?? "");
-      return isEmailAllowed(normalizeEmail(email), allowlist);
-    },
-  };
+export class EnvAllowlistSource implements AllowlistSource {
+  constructor(private readonly env: AllowlistEnv) {}
+
+  async isAllowed(email: string): Promise<boolean> {
+    const allowlist = parseAllowlist(this.env["FAMILY_ALLOWED_EMAILS"] ?? "");
+    return isEmailAllowed(normalizeEmail(email), allowlist);
+  }
 }

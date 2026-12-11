@@ -3,6 +3,7 @@
 .env.*
 node_modules
 dist
+testing
 **/*.test.ts
 *.md
 .prettierrc.json

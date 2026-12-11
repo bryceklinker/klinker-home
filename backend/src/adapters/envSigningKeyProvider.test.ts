@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { createEnvSigningKeyProvider } from "./envSigningKeyProvider";
+import { EnvSigningKeyProvider } from "./envSigningKeyProvider";
 
-describe("createEnvSigningKeyProvider", () => {
+describe("EnvSigningKeyProvider", () => {
   it("returns the configured key material as bytes", async () => {
-    const provider = createEnvSigningKeyProvider({
+    const provider = new EnvSigningKeyProvider({
       RELAY_TOKEN_SIGNING_KEY: "super-secret-key-material",
     });
 
@@ -13,7 +13,7 @@ describe("createEnvSigningKeyProvider", () => {
   });
 
   it("rejects when the env var is unset", async () => {
-    const provider = createEnvSigningKeyProvider({});
+    const provider = new EnvSigningKeyProvider({});
 
     await expect(provider.getSigningKey()).rejects.toThrow();
   });

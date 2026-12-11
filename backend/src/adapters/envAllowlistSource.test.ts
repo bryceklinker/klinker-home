@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { createEnvAllowlistSource } from "./envAllowlistSource";
+import { EnvAllowlistSource } from "./envAllowlistSource";
 
-describe("createEnvAllowlistSource", () => {
+describe("EnvAllowlistSource", () => {
   it("allows an email present (case-insensitively) in FAMILY_ALLOWED_EMAILS", async () => {
-    const source = createEnvAllowlistSource({
+    const source = new EnvAllowlistSource({
       FAMILY_ALLOWED_EMAILS: "mom@icloud.com\ndad@example.com",
     });
 
@@ -11,7 +11,7 @@ describe("createEnvAllowlistSource", () => {
   });
 
   it("rejects an email absent from the list", async () => {
-    const source = createEnvAllowlistSource({
+    const source = new EnvAllowlistSource({
       FAMILY_ALLOWED_EMAILS: "mom@icloud.com",
     });
 
@@ -19,7 +19,7 @@ describe("createEnvAllowlistSource", () => {
   });
 
   it("rejects everything when the env var is unset", async () => {
-    const source = createEnvAllowlistSource({});
+    const source = new EnvAllowlistSource({});
 
     expect(await source.isAllowed("mom@icloud.com")).toBe(false);
   });
