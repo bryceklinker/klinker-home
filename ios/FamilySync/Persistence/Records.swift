@@ -10,7 +10,8 @@ final class TodoItemRecord {
     var periodIdentifier: String?
     var periodEnd: Date?
     var isCompleted: Bool
-    var isDeleted: Bool
+    // Why: a stored `isDeleted` collides with PersistentModel.isDeleted and reads back false.
+    var tombstoned: Bool
     var createdAt: Date
     var updatedAt: Date
     var updatedByPeerId: String
@@ -23,7 +24,7 @@ final class TodoItemRecord {
         periodIdentifier = item.periodIdentifier
         periodEnd = item.periodEnd?.date
         isCompleted = item.isCompleted
-        isDeleted = item.isDeleted
+        tombstoned = item.isDeleted
         createdAt = item.createdAt
         updatedAt = item.updatedAt
         updatedByPeerId = item.updatedByPeerId
@@ -36,7 +37,7 @@ final class TodoItemRecord {
         periodIdentifier = item.periodIdentifier
         periodEnd = item.periodEnd?.date
         isCompleted = item.isCompleted
-        isDeleted = item.isDeleted
+        tombstoned = item.isDeleted
         createdAt = item.createdAt
         updatedAt = item.updatedAt
         updatedByPeerId = item.updatedByPeerId
@@ -51,7 +52,7 @@ final class TodoItemRecord {
             periodIdentifier: periodIdentifier,
             periodEnd: periodEnd.map(CalendarDay.init(storedDate:)),
             isCompleted: isCompleted,
-            isDeleted: isDeleted,
+            isDeleted: tombstoned,
             createdAt: createdAt,
             updatedAt: updatedAt,
             updatedByPeerId: updatedByPeerId
@@ -68,7 +69,8 @@ final class RecurringTemplateRecord {
     var interval: Int
     var anchorDate: Date
     var isActive: Bool
-    var isDeleted: Bool
+    // Why: a stored `isDeleted` collides with PersistentModel.isDeleted and reads back false.
+    var tombstoned: Bool
     var updatedAt: Date
     var updatedByPeerId: String
 
@@ -80,7 +82,7 @@ final class RecurringTemplateRecord {
         interval = template.recurrenceRule.interval
         anchorDate = template.anchorDate.date
         isActive = template.isActive
-        isDeleted = template.isDeleted
+        tombstoned = template.isDeleted
         updatedAt = template.updatedAt
         updatedByPeerId = template.updatedByPeerId
     }
@@ -92,7 +94,7 @@ final class RecurringTemplateRecord {
         interval = template.recurrenceRule.interval
         anchorDate = template.anchorDate.date
         isActive = template.isActive
-        isDeleted = template.isDeleted
+        tombstoned = template.isDeleted
         updatedAt = template.updatedAt
         updatedByPeerId = template.updatedByPeerId
     }
@@ -105,7 +107,7 @@ final class RecurringTemplateRecord {
             recurrenceRule: RecurrenceRule(unit: RecurrenceUnit(rawValue: unitRaw) ?? .week, interval: interval),
             anchorDate: CalendarDay(storedDate: anchorDate),
             isActive: isActive,
-            isDeleted: isDeleted,
+            isDeleted: tombstoned,
             updatedAt: updatedAt,
             updatedByPeerId: updatedByPeerId
         )

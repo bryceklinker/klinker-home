@@ -78,3 +78,30 @@ private let quarterlyTemplate = RecurringTemplate(
     try SwiftDataTodoStore.onDisk(url: url).upsert(recurringItem)
     #expect(try SwiftDataTodoStore.onDisk(url: url).items() == [recurringItem])
 }
+
+@MainActor
+@Test func givenDeletedItem_whenUpsertedThenRead_thenTombstoneRoundTrips() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let deleted = recurringItem.edited(by: storeStamp) { $0.isDeleted = true }
+    try store.upsert(deleted)
+    #expect(try store.items() == [deleted])
+}
+
+@MainActor
+@Test func givenDeletedTemplate_whenUpsertedThenRead_thenTombstoneRoundTrips() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let deleted = quarterlyTemplate.edited(by: storeStamp) { $0.isDeleted = true }
+    try store.upsert(deleted)
+    #expect(try store.templates() == [deleted])
+}
+
+@MainActor
+@Test func givenStoredItemAndTemplate_whenUpsertedDeleted_thenTombstonesRoundTrip() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    try store.upsert(recurringItem)
+    try store.upsert(quarterlyTemplate)
+    try store.upsert(recurringItem.edited(by: storeStamp) { $0.isDeleted = true })
+    try store.upsert(quarterlyTemplate.edited(by: storeStamp) { $0.isDeleted = true })
+    #expect(try store.items().map(\.isDeleted) == [true])
+    #expect(try store.templates().map(\.isDeleted) == [true])
+}
