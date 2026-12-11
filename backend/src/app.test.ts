@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { createApp } from "./app";
-import { createServer } from "./server";
+
+function requirePort(server: { port?: number }): number {
+  if (server.port === undefined) throw new Error("server is not listening on a port");
+  return server.port;
+}
 
 describe("createApp", () => {
-  let server: ReturnType<typeof createServer>;
+  let app: ReturnType<typeof createApp>;
+  let port: number;
   let signinCallCount: number;
 
   beforeEach(() => {
@@ -12,16 +17,18 @@ describe("createApp", () => {
       signinCallCount += 1;
       return new Response("signin-response", { status: 200 });
     };
-    const app = createApp({ signinHandler });
-    server = createServer(app, { port: 0 });
+    app = createApp({ signinHandler });
+    app.listen({ port: 0 }, (server) => {
+      port = requirePort(server);
+    });
   });
 
-  afterEach(() => {
-    server.stop(true);
+  afterEach(async () => {
+    await app.stop(true);
   });
 
   it("routes POST /auth/signin to the provided signin handler over a real HTTP request", async () => {
-    const response = await fetch(`http://localhost:${server.port}/auth/signin`, {
+    const response = await fetch(`http://localhost:${port}/auth/signin`, {
       method: "POST",
     });
 
@@ -30,7 +37,7 @@ describe("createApp", () => {
   });
 
   it("returns 404 with an empty body for any other path", async () => {
-    const response = await fetch(`http://localhost:${server.port}/unknown`, {
+    const response = await fetch(`http://localhost:${port}/unknown`, {
       method: "POST",
     });
 
@@ -39,7 +46,7 @@ describe("createApp", () => {
   });
 
   it("returns 404 with an empty body for GET /auth/signin", async () => {
-    const response = await fetch(`http://localhost:${server.port}/auth/signin`, {
+    const response = await fetch(`http://localhost:${port}/auth/signin`, {
       method: "GET",
     });
 
@@ -49,21 +56,24 @@ describe("createApp", () => {
 
   it("passes the real request body through to the signin handler intact", async () => {
     let receivedBody: unknown;
-    const app = createApp({
+    let bodyEchoPort = 0;
+    const bodyEchoApp = createApp({
       signinHandler: async (request: Request) => {
         receivedBody = await request.json();
         return new Response(null, { status: 200 });
       },
     });
-    const bodyEchoServer = createServer(app, { port: 0 });
+    bodyEchoApp.listen({ port: 0 }, (server) => {
+      bodyEchoPort = requirePort(server);
+    });
 
-    await fetch(`http://localhost:${bodyEchoServer.port}/auth/signin`, {
+    await fetch(`http://localhost:${bodyEchoPort}/auth/signin`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ identityToken: "a-real-token" }),
     });
 
-    bodyEchoServer.stop(true);
+    await bodyEchoApp.stop(true);
     expect(receivedBody).toEqual({ identityToken: "a-real-token" });
   });
 });

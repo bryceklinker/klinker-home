@@ -1,5 +1,4 @@
 import { createApp } from "./app";
-import { createServer } from "./server";
 import { createAppleJwksHttpClient } from "./adapters/appleJwksHttpClient";
 import { createEnvAllowlistSource } from "./adapters/envAllowlistSource";
 import { createEnvSigningKeyProvider } from "./adapters/envSigningKeyProvider";
@@ -28,8 +27,9 @@ const app = createApp({ signinHandler });
 
 if (import.meta.main) {
   const port = Number(process.env["PORT"] ?? 3000);
-  const server = createServer(app, { port });
-  console.log(`auth-api listening on :${server.port}`);
+  app.listen({ port }, (server) => {
+    console.log(`auth-api listening on :${server.port}`);
+  });
 }
 
 export { app };
