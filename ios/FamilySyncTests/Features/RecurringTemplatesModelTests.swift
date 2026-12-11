@@ -119,3 +119,32 @@ private struct WeeklyPlants {
     #expect(plants.list.visible.map(\.id) == [plants.instance.id])
     #expect(plants.list.visible.map(\.isCompleted) == [true])
 }
+
+@MainActor
+@Test func givenThreeTemplates_whenLastMovedToTop_thenReorderedAndPersisted() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let templates = try RecurringTemplatesModel(context: makeContext(store: store))
+    for title in ["A", "B", "C"] {
+        _ = templates.addRecurring(title: title, rule: .weekly, start: today)
+    }
+    templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+    #expect(templates.templates.map(\.title) == ["C", "A", "B"])
+    #expect(templates.templates.map(\.order) == [0, 1, 2])
+    let reread = try RecurringTemplatesModel(context: makeContext(store: store))
+    reread.reload()
+    #expect(reread.templates.map(\.title) == ["C", "A", "B"])
+}
+
+@MainActor
+@Test func givenThreeTemplates_whenLastMovedAboveMiddle_thenOnlyMovedTemplatesStamped() throws {
+    let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
+    let templates = try RecurringTemplatesModel(context: makeContext(clock: clock))
+    for title in ["A", "B", "C"] {
+        _ = templates.addRecurring(title: title, rule: .weekly, start: today)
+    }
+    let created = clock.now
+    clock.advance(days: 1)
+    templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 1)
+    #expect(templates.templates.map(\.title) == ["A", "C", "B"])
+    #expect(templates.templates.map(\.updatedAt) == [created, clock.now, clock.now])
+}

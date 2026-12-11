@@ -34,3 +34,15 @@ extension RecurringTemplate {
         return period.end
     }
 }
+
+enum TemplateStatus: Equatable {
+    case active(next: CalendarDay), paused, startsOn(CalendarDay)
+}
+
+extension RecurringTemplate {
+    func status(today: CalendarDay) -> TemplateStatus {
+        guard isActive else { return .paused }
+        guard anchorDate <= today else { return .startsOn(anchorDate) }
+        return .active(next: nextPeriodStart(today: today))
+    }
+}

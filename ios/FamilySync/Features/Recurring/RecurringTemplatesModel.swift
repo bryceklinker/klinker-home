@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -36,6 +37,17 @@ final class RecurringTemplatesModel {
 
     func remove(_ id: UUID) {
         edit(id) { $0.isDeleted = true }
+    }
+
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var reordered = templates
+        reordered.move(fromOffsets: source, toOffset: destination)
+        let stamp = context.stamp
+        perform {
+            for (order, template) in reordered.enumerated() where template.order != order {
+                try context.store.upsert(template.edited(by: stamp) { $0.order = order })
+            }
+        }
     }
 
     func reload() {

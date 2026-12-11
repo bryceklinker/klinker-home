@@ -60,3 +60,18 @@ private let changedToMonthlyOnDec10 = sampleTemplate(anchor: day(2026, 12, 2))
     let template = sampleTemplate(anchor: day(2026, 12, 2), isDeleted: true)
     #expect(template.nextOccurrence(today: day(2026, 12, 10)) == nil)
 }
+
+@Test func givenPausedTemplate_whenStatus_thenPaused() {
+    let template = sampleTemplate(anchor: day(2026, 12, 2), isActive: false)
+    #expect(template.status(today: day(2026, 12, 10)) == .paused)
+}
+
+@Test func givenFutureAnchor_whenStatus_thenStartsOnAnchor() {
+    let template = sampleTemplate(anchor: day(2026, 12, 20))
+    #expect(template.status(today: day(2026, 12, 10)) == .startsOn(day(2026, 12, 20)))
+}
+
+@Test func givenActiveStartedTemplate_whenStatus_thenActiveWithNextPeriodStart() {
+    let template = sampleTemplate(anchor: day(2026, 12, 2))
+    #expect(template.status(today: day(2026, 12, 10)) == .active(next: day(2026, 12, 16)))
+}
