@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct TodoDetailView: View {
+    @Environment(TodoListModel.self) private var list
+    @Environment(RecurringTemplatesModel.self) private var templates
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    let itemID: UUID
+
+    var body: some View {
+        Form {
+            if let item {
+                switch item.kind {
+                case .adhoc: oneOff(item)
+                case .recurring: recurring(item)
+                }
+            }
+        }
+        .navigationTitle("Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: appear)
+        .onDisappear(perform: leave)
+    }
+
+    private var item: TodoItem? {
+        list.visible.first { $0.id == itemID }
+    }
+
+    @ViewBuilder
+    private func oneOff(_ item: TodoItem) -> some View {
+        TextField("Title", text: $title)
+            .accessibilityIdentifier("detailTitleField")
+        doneToggle(item)
+        LabeledContent("Created", value: item.createdAt.formatted())
+        Button("Delete", role: .destructive) {
+            list.delete(itemID)
+            dismiss()
+        }
+        .accessibilityIdentifier("deleteButton")
+    }
+
+    @ViewBuilder
+    private func recurring(_ item: TodoItem) -> some View {
+        let template = item.recurringTemplateId.flatMap { list.templatesByID[$0] }
+        let editable = item.recurringTemplateId.flatMap(templates.template(id:))
+        Section {
+            Text(item.title)
+            doneToggle(item)
+            LabeledContent("Schedule", value: template.map { scheduleLabel(for: $0.recurrenceRule) } ?? "Recurring")
+            LabeledContent("This period", value: periodText(item))
+            if editable == nil {
+                LabeledContent("Next occurrence", value: "Removed")
+                    .accessibilityIdentifier("nextOccurrence")
+            }
+        }
+        if let editable {
+            TemplateEditorSection(templateID: editable.id)
+        }
+    }
+
+    private func doneToggle(_ item: TodoItem) -> some View {
+        Toggle("Done", isOn: Binding(get: { item.isCompleted }, set: { _ in list.toggleCompleted(itemID) }))
+            .accessibilityIdentifier("doneToggle")
+    }
+
+    private func periodText(_ item: TodoItem) -> String {
+        guard let start = item.periodIdentifier.flatMap(CalendarDay.init(identifier:)), let end = item.periodEnd else {
+            return ""
+        }
+        let lastDay = end.adding(RecurrenceRule(unit: .day, interval: 1), times: -1)
+        return "\(start.displayText) – \(lastDay.displayText)"
+    }
+
+    private func appear() {
+        templates.reload()
+        title = item?.title ?? ""
+    }
+
+    private func leave() {
+        if let item, item.kind == .adhoc, item.title != title { _ = list.rename(itemID, to: title) }
+        list.refresh()
+    }
+}

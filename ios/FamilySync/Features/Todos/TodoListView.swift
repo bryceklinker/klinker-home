@@ -12,7 +12,7 @@ struct TodoListView: View {
         NavigationStack {
             list
                 .navigationTitle("Family Sync")
-                .navigationDestination(for: UUID.self) { _ in Text("Todo") }
+                .navigationDestination(for: UUID.self) { TodoDetailView(itemID: $0) }
                 .navigationDestination(isPresented: $isManaging) { Text("Manage Recurring Todos") }
                 .toolbar { toolbar }
                 .sheet(isPresented: $isAdding) { AddTodoView() }
