@@ -22,20 +22,20 @@ final class RecurringTemplatesModel {
 
     func rename(_ id: UUID, to title: String) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        edit(id) { $0.edited(by: context.stamp) { $0.title = title } }
+        edit(id) { $0.title = title }
         return true
     }
 
     func changeRule(_ id: UUID, to rule: RecurrenceRule) {
-        edit(id) { $0.changingRule(to: rule, today: context.today, stamp: context.stamp) }
+        replace(id) { $0.changingRule(to: rule, today: context.today, stamp: context.stamp) }
     }
 
     func setPaused(_ id: UUID, _ paused: Bool) {
-        edit(id) { $0.edited(by: context.stamp) { $0.isActive = !paused } }
+        edit(id) { $0.isActive = !paused }
     }
 
     func remove(_ id: UUID) {
-        edit(id) { $0.edited(by: context.stamp) { $0.isDeleted = true } }
+        edit(id) { $0.isDeleted = true }
     }
 
     func reload() {
@@ -67,7 +67,11 @@ final class RecurringTemplatesModel {
         )
     }
 
-    private func edit(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) {
+    private func edit(_ id: UUID, _ change: (inout RecurringTemplate) -> Void) {
+        replace(id) { $0.edited(by: context.stamp, change) }
+    }
+
+    private func replace(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) {
         perform {
             guard let template = try context.store.templates().first(where: { $0.id == id }) else { return }
             try context.store.upsert(change(template))
