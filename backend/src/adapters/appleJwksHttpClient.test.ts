@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { http, HttpResponse } from "msw";
 import { server } from "../../test-setup";
-import { AppleJwksHttpClient } from "./appleJwksHttpClient";
+import { AppleJwksHttpClient, parseMaxAge } from "./appleJwksHttpClient";
 
 const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 const SAMPLE_JWKS = { keys: [{ kid: "k1", kty: "RSA", alg: "RS256", use: "sig" }] };
@@ -14,6 +14,10 @@ function mockJwksEndpoint(cacheControl: string | null, callCounter: { count: num
       return HttpResponse.json(SAMPLE_JWKS, { headers });
     }),
   );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 describe("AppleJwksHttpClient", () => {
@@ -38,11 +42,9 @@ describe("AppleJwksHttpClient", () => {
   it("caches the JWKS for the response's Cache-Control max-age, avoiding a second fetch", async () => {
     const callCounter = { count: 0 };
     mockJwksEndpoint("max-age=3600", callCounter);
-    let now = new Date("2026-01-01T00:00:00.000Z");
-    const client = new AppleJwksHttpClient(() => now);
+    const client = new AppleJwksHttpClient();
 
     await client.fetchJwks();
-    now = new Date(now.getTime() + 1000 * 60);
     await client.fetchJwks();
 
     expect(callCounter.count).toBe(1);
@@ -50,27 +52,38 @@ describe("AppleJwksHttpClient", () => {
 
   it("re-fetches once the cached response's max-age has elapsed", async () => {
     const callCounter = { count: 0 };
-    mockJwksEndpoint("max-age=60", callCounter);
-    let now = new Date("2026-01-01T00:00:00.000Z");
-    const client = new AppleJwksHttpClient(() => now);
+    mockJwksEndpoint("max-age=1", callCounter);
+    const client = new AppleJwksHttpClient();
 
     await client.fetchJwks();
-    now = new Date(now.getTime() + 1000 * 61);
+    await sleep(1050);
     await client.fetchJwks();
 
     expect(callCounter.count).toBe(2);
   });
 
-  it("falls back to the default max-age when Cache-Control is absent", async () => {
+  it("falls back to a positive default TTL (rather than re-fetching every call) when Cache-Control is absent", async () => {
     const callCounter = { count: 0 };
     mockJwksEndpoint(null, callCounter);
-    let now = new Date("2026-01-01T00:00:00.000Z");
-    const client = new AppleJwksHttpClient(() => now);
+    const client = new AppleJwksHttpClient();
 
     await client.fetchJwks();
-    now = new Date(now.getTime() + 1000 * 61);
     await client.fetchJwks();
 
-    expect(callCounter.count).toBe(2);
+    expect(callCounter.count).toBe(1);
+  });
+});
+
+describe("parseMaxAge", () => {
+  it("defaults to 60 seconds when Cache-Control is absent", () => {
+    expect(parseMaxAge(null)).toBe(60);
+  });
+
+  it("parses the max-age directive's numeric value", () => {
+    expect(parseMaxAge("max-age=3600")).toBe(3600);
+  });
+
+  it("defaults to 60 seconds when Cache-Control has no max-age directive", () => {
+    expect(parseMaxAge("no-cache")).toBe(60);
   });
 });
