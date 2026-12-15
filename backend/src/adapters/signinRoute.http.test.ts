@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
+import { FakeAllowlistSource } from "../../testing/fakeAllowlistSource";
+import { FakeAppleJwksClient } from "../../testing/fakeAppleJwksClient";
 import { TEST_AUDIENCE, TEST_FAMILY_ID, TEST_ISSUER } from "../../testing/testAppContext";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
@@ -16,6 +18,14 @@ function appleClaimsFor(email: string) {
   };
 }
 
+function postSignin(baseUrl: string, body: unknown): Promise<Response> {
+  return fetch(`${baseUrl}/auth/signin`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 describe("POST /auth/signin (real server, real HTTP)", () => {
   let handle: TestServerHandle;
 
@@ -29,11 +39,7 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await fetch(`${handle.baseUrl}/auth/signin`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identityToken }),
-    });
+    const response = await postSignin(handle.baseUrl, { identityToken });
 
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { relayToken: string; expiresAt: string };
@@ -56,15 +62,9 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
     });
     const signingKey = await handle.context.signingKeyProvider.getSigningKey();
 
-    const firstResponse = await fetch(`${handle.baseUrl}/auth/signin`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identityToken: firstToken }),
-    });
-    const secondResponse = await fetch(`${handle.baseUrl}/auth/signin`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identityToken: secondToken }),
+    const firstResponse = await postSignin(handle.baseUrl, { identityToken: firstToken });
+    const secondResponse = await postSignin(handle.baseUrl, {
+      identityToken: secondToken,
     });
 
     const firstPayload = (await firstResponse.json()) as { relayToken: string };
@@ -76,5 +76,61 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
     );
     expect(firstClaims.sub).toBe("apple-sub-first");
     expect(secondClaims.sub).toBe("apple-sub-second");
+  });
+
+  it("returns a generic 403 with an empty body for an email not on the allowlist", async () => {
+    handle = startTestServer({ allowlistSource: new FakeAllowlistSource([]) });
+    const identityToken = await handle.context.jwksClient.signToken(
+      appleClaimsFor("member@icloud.com"),
+    );
+
+    const response = await postSignin(handle.baseUrl, { identityToken });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  });
+
+  it("returns a generic 403 with an empty body for an identity token with an invalid signature", async () => {
+    handle = startTestServer();
+    const wrongKeyJwksClient = new FakeAppleJwksClient();
+    const identityToken = await wrongKeyJwksClient.signToken(
+      appleClaimsFor("member@icloud.com"),
+    );
+
+    const response = await postSignin(handle.baseUrl, { identityToken });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  });
+
+  it("returns a generic 403 with an empty body when the identityToken field is missing", async () => {
+    handle = startTestServer();
+
+    const response = await postSignin(handle.baseUrl, {});
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  });
+
+  it("returns a generic 403 with an empty body when the identityToken field is not a string", async () => {
+    handle = startTestServer();
+
+    const response = await postSignin(handle.baseUrl, { identityToken: 12345 });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  });
+
+  it("returns a generic 403 with an empty body for a malformed JSON body", async () => {
+    handle = startTestServer();
+
+    const response = await fetch(`${handle.baseUrl}/auth/signin`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "not json",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
   });
 });
