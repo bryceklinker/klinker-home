@@ -18,7 +18,13 @@ private extension RecurrenceUnit {
 }
 
 extension CalendarDay {
-    var displayText: String {
-        date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.utc.timeZone))
+    func displayText(locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            locale: locale,
+            calendar: locale.calendar,
+            timeZone: Calendar.utc.timeZone
+        ))
     }
 }

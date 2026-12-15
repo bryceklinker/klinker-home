@@ -53,9 +53,9 @@ private struct TemplateRowView: View {
 
     private var statusText: String {
         switch template.status(today: today) {
-        case let .active(next): "Next: \(next.displayText)"
+        case let .active(next): "Next: \(next.displayText())"
         case .paused: "Paused"
-        case let .startsOn(start): "Starts \(start.displayText)"
+        case let .startsOn(start): "Starts \(start.displayText())"
         }
     }
 }

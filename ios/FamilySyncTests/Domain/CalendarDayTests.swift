@@ -44,6 +44,10 @@ func givenMalformedIdentifier_whenParsed_thenNil(identifier: String) {
     #expect(CalendarDay(identifier: identifier) == nil)
 }
 
-@Test func givenCalendarDay_whenDisplayed_thenShowsItsOwnDateWhateverTheLocalZone() {
-    #expect(day(2026, 12, 10).displayText == "Dec 10, 2026")
+@Test func givenUSLocale_whenDisplayed_thenShowsItsOwnDateInUSStyle() {
+    #expect(day(2026, 12, 10).displayText(locale: Locale(identifier: "en_US")) == "Dec 10, 2026")
+}
+
+@Test func givenBritishLocale_whenDisplayed_thenShowsItsOwnDateInBritishStyle() {
+    #expect(day(2026, 12, 10).displayText(locale: Locale(identifier: "en_GB")) == "10 Dec 2026")
 }

@@ -68,7 +68,7 @@ struct TodoDetailView: View {
             return ""
         }
         let lastDay = end.adding(RecurrenceRule(unit: .day, interval: 1), times: -1)
-        return "\(start.displayText) – \(lastDay.displayText)"
+        return "\(start.displayText()) – \(lastDay.displayText())"
     }
 
     private func appear() {

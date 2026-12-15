@@ -51,7 +51,7 @@ struct TemplateEditorSection: View {
     }
 
     private func nextOccurrenceText(_ template: RecurringTemplate) -> String {
-        template.nextOccurrence(today: model.today)?.displayText ?? "Paused"
+        template.nextOccurrence(today: model.today)?.displayText() ?? "Paused"
     }
 
     private func unitBinding(_ rule: RecurrenceRule) -> Binding<RecurrenceUnit> {
