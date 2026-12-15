@@ -17,6 +17,10 @@ final class RecurringTemplatesModel {
         context.today
     }
 
+    func startDay(picked: Date) -> CalendarDay {
+        CalendarDay(containing: picked, in: context.timeZone())
+    }
+
     func template(id: UUID) -> RecurringTemplate? {
         templates.first { $0.id == id }
     }

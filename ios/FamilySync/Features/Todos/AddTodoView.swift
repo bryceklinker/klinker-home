@@ -68,8 +68,7 @@ struct AddTodoView: View {
 
     private func isAdded() -> Bool {
         guard repeats else { return list.addOneOff(title: title) }
-        let startDay = CalendarDay(containing: start, in: .current)
-        let isAdded = templates.addRecurring(title: title, rule: rule, start: startDay)
+        let isAdded = templates.addRecurring(title: title, rule: rule, start: templates.startDay(picked: start))
         list.refresh()
         return isAdded
     }

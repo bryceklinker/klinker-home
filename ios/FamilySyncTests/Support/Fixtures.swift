@@ -43,14 +43,15 @@ final class FixedClock {
 @MainActor
 func makeContext(
     clock: FixedClock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800)),
-    store: (any TodoStore)? = nil
+    store: (any TodoStore)? = nil,
+    zone identifier: String = "America/Chicago"
 ) throws -> AppContext {
-    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
+    let zone = try #require(TimeZone(identifier: identifier))
     return try AppContext(
         store: store ?? SwiftDataTodoStore.inMemory(),
         peerId: "peer-test",
         now: { clock.now },
-        timeZone: { chicago }
+        timeZone: { zone }
     )
 }
 

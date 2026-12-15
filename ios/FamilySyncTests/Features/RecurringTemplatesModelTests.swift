@@ -170,3 +170,19 @@ private struct WeeklyPlants {
     templates.reload()
     #expect(templates.errorMessage != nil)
 }
+
+// 2026-12-10T11:15Z is Dec 11 00:15 in Auckland (NZDT, UTC+13)
+@MainActor
+@Test func givenAucklandJustAfterMidnight_whenStartPicked_thenStartIsAucklandDate() throws {
+    let templates = try RecurringTemplatesModel(context: makeContext(zone: "Pacific/Auckland"))
+    let picked = try #require(ISO8601DateFormatter().date(from: "2026-12-10T11:15:00Z"))
+    #expect(templates.startDay(picked: picked) == day(2026, 12, 11))
+}
+
+// 2026-12-11T07:45Z is Dec 10 23:45 in Los Angeles (PST, UTC-8)
+@MainActor
+@Test func givenLosAngelesJustBeforeMidnight_whenStartPicked_thenStartIsLosAngelesDate() throws {
+    let templates = try RecurringTemplatesModel(context: makeContext(zone: "America/Los_Angeles"))
+    let picked = try #require(ISO8601DateFormatter().date(from: "2026-12-11T07:45:00Z"))
+    #expect(templates.startDay(picked: picked) == day(2026, 12, 10))
+}
