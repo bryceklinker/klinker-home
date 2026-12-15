@@ -105,3 +105,20 @@ private let quarterlyTemplate = RecurringTemplate(
     #expect(try store.items().map(\.isDeleted) == [true])
     #expect(try store.templates().map(\.isDeleted) == [true])
 }
+
+@MainActor
+@Test func givenStoredTemplate_whenRuleAndAnchorChangedAndUpserted_thenFreshStoreReadsThemBack() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("store.sqlite")
+    try SwiftDataTodoStore.onDisk(url: url).upsert(quarterlyTemplate)
+    try SwiftDataTodoStore.onDisk(url: url).upsert(quarterlyTemplate.edited(by: storeStamp) {
+        $0.recurrenceRule = RecurrenceRule(unit: .week, interval: 2)
+        $0.anchorDate = day(2027, 2, 14)
+    })
+    let reread = try #require(SwiftDataTodoStore.onDisk(url: url).templates().first)
+    #expect(reread.recurrenceRule.unit == .week)
+    #expect(reread.recurrenceRule.interval == 2)
+    #expect(reread.anchorDate == day(2027, 2, 14))
+}

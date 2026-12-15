@@ -87,6 +87,19 @@ private struct WeeklyPlants {
 }
 
 @MainActor
+@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenStoreHoldsNewRuleAndReanchoredDate() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let templates = try RecurringTemplatesModel(context: makeContext(store: store))
+    _ = templates.addRecurring(title: "Pay rent", rule: RecurrenceRule(unit: .month, interval: 1), start: day(2026, 12, 1))
+    let templateID = try #require(templates.templates.first).id
+    templates.changeRule(templateID, to: RecurrenceRule(unit: .year, interval: 2))
+    let stored = try #require(store.templates().first)
+    #expect(stored.recurrenceRule == RecurrenceRule(unit: .year, interval: 2))
+    #expect(stored.anchorDate == day(2027, 1, 1))
+    #expect(stored.updatedByPeerId == "peer-test")
+}
+
+@MainActor
 @Test func givenWeeklyInstance_whenPaused_thenCurrentStaysAndNoFutureInstances() throws {
     let plants = try WeeklyPlants()
     plants.templates.setPaused(plants.templateID, true)
