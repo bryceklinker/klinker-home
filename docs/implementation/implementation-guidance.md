@@ -32,7 +32,7 @@ something executed in this session):
 2. **Infrastructure bootstrap + backend** (infrastructure-design.md,
    backend-relay-design.md): the one-time state-storage bootstrap, then the
    Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
-   plus the `/auth/signin` endpoint itself (auth-design.md) — deployable
+   plus the `/auth/sign-in` endpoint itself (auth-design.md) — deployable
    and testable with a real Apple ID before wiring the client to it.
 3. **Verification CI**: now that both stacks exist, write `scripts/verify.sh`
    (see "Verification" below) and one GitHub Actions workflow on a single

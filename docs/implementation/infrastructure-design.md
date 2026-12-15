@@ -103,7 +103,7 @@ one.
 The auth API's Dockerfile bases on an official **Bun** image (e.g.
 `oven/bun`). The HTTP layer runs on **Elysia** (a Bun-native web
 framework), not a hand-rolled router — this backend is expected to grow
-well beyond the single `/auth/signin` endpoint over time (more routes as
+well beyond the single `/auth/sign-in` endpoint over time (more routes as
 features arrive), and Elysia's routing/plugin/validation conventions are
 what keep adding each new endpoint low-friction rather than re-deriving
 request parsing and route matching by hand as the surface grows. Elysia
