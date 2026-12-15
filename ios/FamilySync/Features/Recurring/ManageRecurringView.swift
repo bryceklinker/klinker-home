@@ -27,6 +27,7 @@ struct ManageRecurringView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Add", systemImage: "plus") { isAdding = true }
+                .accessibilityIdentifier("manageAddButton")
         }
         ToolbarItem(placement: .primaryAction) {
             EditButton()
@@ -44,6 +45,7 @@ private struct TemplateRowView: View {
             Text(scheduleLabel(for: template.recurrenceRule))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityIdentifier("templateSchedule.\(template.title)")
             Text(statusText)
                 .font(.caption)
                 .foregroundStyle(.secondary)

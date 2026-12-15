@@ -29,6 +29,8 @@ struct TodoDetailView: View {
     @ViewBuilder
     private func oneOff(_ item: TodoItem) -> some View {
         TextField("Title", text: $title)
+            .onSubmit(commitTitle)
+            .onDisappear(perform: commitTitle)
             .accessibilityIdentifier("detailTitleField")
         doneToggle(item)
         LabeledContent("Created", value: item.createdAt.formatted())
@@ -49,8 +51,7 @@ struct TodoDetailView: View {
             LabeledContent("Schedule", value: template.map { scheduleLabel(for: $0.recurrenceRule) } ?? "Recurring")
             LabeledContent("This period", value: periodText(item))
             if editable == nil {
-                LabeledContent("Next occurrence", value: "Removed")
-                    .accessibilityIdentifier("nextOccurrence")
+                NextOccurrenceRow(text: "Removed")
             }
         }
         if let editable {
@@ -76,8 +77,12 @@ struct TodoDetailView: View {
         title = item?.title ?? ""
     }
 
+    private func commitTitle() {
+        guard let item, item.title != title else { return }
+        if !list.rename(itemID, to: title) { title = item.title }
+    }
+
     private func leave() {
-        if let item, item.kind == .adhoc, item.title != title { _ = list.rename(itemID, to: title) }
         list.refresh()
     }
 }

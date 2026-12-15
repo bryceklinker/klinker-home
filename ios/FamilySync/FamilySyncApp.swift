@@ -9,7 +9,9 @@ struct FamilySyncApp: App {
         WindowGroup {
             switch launch {
             case let .success(models): running(models)
-            case let .failure(error): Text("Family Sync couldn't open its data: \(error.localizedDescription)")
+            case let .failure(error):
+                Text("Family Sync couldn't open its data: \(error.localizedDescription)")
+                    .accessibilityIdentifier("launchFailure")
             }
         }
     }

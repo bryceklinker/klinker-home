@@ -6,8 +6,35 @@ final class ManageRecurringAcceptanceTests: AcceptanceTestCase {
         addRecurring("Water the plants", unit: "Week", interval: 2)
         XCTAssertEqual(schedule("Take out the trash").label, "Weekly")
         XCTAssertEqual(schedule("Water the plants").label, "Every 2 weeks")
+        reorderAcrossRelaunch()
+        pauseAndResume("Water the plants")
+        renameAndRescheduleFromManage()
+        removeFromManage()
+    }
 
+    func testAddingFromManageWithAFutureStart() {
         openManage()
+        waitFor("manageAddButton").tap()
+        enterTitle("Renew passport")
+        fillRepeat(unit: "Month", startingInDays: 3)
+        waitFor("addButton").tap()
+        XCTAssertEqual(templateStatus("Renew passport").label, "Starts \(dayText(.day, 3))")
+        XCTAssertEqual(templateSchedule("Renew passport").label, "Monthly")
+
+        waitFor("manageAddButton").tap()
+        enterTitle("Pay rent")
+        fillRepeat(unit: "Month")
+        waitFor("addButton").tap()
+        XCTAssertEqual(templateStatus("Pay rent").label, "Next: \(dayText(.month, 1))")
+
+        goBack()
+        XCTAssertEqual(schedule("Pay rent").label, "Monthly")
+        assertGone("row.Renew passport")
+    }
+
+    private func reorderAcrossRelaunch() {
+        openManage()
+        XCTAssertEqual(templateStatus("Take out the trash").label, "Next: \(dayText(.day, 7))")
         assertAbove("Take out the trash", "Water the plants")
         moveAbove("Water the plants", "Take out the trash")
         assertAbove("Water the plants", "Take out the trash")
@@ -15,15 +42,37 @@ final class ManageRecurringAcceptanceTests: AcceptanceTestCase {
         relaunch()
         openManage()
         assertAbove("Water the plants", "Take out the trash")
+    }
 
-        pause("Water the plants")
-        XCTAssertEqual(templateStatus("Water the plants").label, "Paused")
+    private func pauseAndResume(_ title: String) {
+        flipPause(title)
+        XCTAssertEqual(templateStatus(title).label, "Paused")
+        flipPause(title)
+        XCTAssertEqual(templateStatus(title).label, "Next: \(dayText(.day, 14))")
+    }
 
-        remove("Take out the trash")
-        templateRow("Water the plants")
-        assertGone("templateRow.Take out the trash")
+    private func renameAndRescheduleFromManage() {
+        templateRow("Take out the trash").tap()
+        replaceText(in: "templateTitleField", with: "Take out the bins")
+        increment("templateIntervalStepper")
         goBack()
-        row("Take out the trash")
+        XCTAssertEqual(templateStatus("Take out the bins").label, "Next: \(dayText(.day, 7))")
+        goBack()
+        XCTAssertEqual(schedule("Take out the trash").label, "Every 2 weeks")
+    }
+
+    private func removeFromManage() {
+        openManage()
+        remove("Take out the bins")
+        templateRow("Water the plants")
+        assertGone("templateRow.Take out the bins")
+        goBack()
+        row("Take out the trash").tap()
+        XCTAssertEqual(waitFor("nextOccurrence").label, "Removed")
+        assertGone("templateTitleField")
+        flip("doneToggle")
+        goBack()
+        XCTAssertEqual(toggle("Take out the trash").value as? String, "Done")
     }
 
     private func assertAbove(_ upper: String, _ lower: String, line: UInt = #line) {
@@ -53,7 +102,7 @@ final class ManageRecurringAcceptanceTests: AcceptanceTestCase {
         return handle
     }
 
-    private func pause(_ title: String) {
+    private func flipPause(_ title: String) {
         templateRow(title).tap()
         flip("pauseToggle")
         goBack()
@@ -67,6 +116,6 @@ final class ManageRecurringAcceptanceTests: AcceptanceTestCase {
         ).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: Self.timeout), "no confirmation to remove '\(title)'")
         confirm.tap()
-        if !element("removeTemplateButton").waitForNonExistence(timeout: 2) { goBack() }
+        assertGone("removeTemplateButton")
     }
 }

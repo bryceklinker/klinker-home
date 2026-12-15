@@ -2,6 +2,7 @@
 import SwiftUI
 import Testing
 
+@MainActor
 private final class MessageBox {
     var message: String?
 

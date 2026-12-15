@@ -28,6 +28,7 @@ struct TemplateEditorSection: View {
                 value: intervalBinding(template.recurrenceRule),
                 in: 1 ... 99
             )
+            .accessibilityIdentifier("templateIntervalStepper")
         } footer: {
             Text("Changes apply starting next period.")
                 .accessibilityIdentifier("changesApplyFootnote")
@@ -36,8 +37,7 @@ struct TemplateEditorSection: View {
 
     private func status(_ template: RecurringTemplate) -> some View {
         Section {
-            LabeledContent("Next occurrence", value: nextOccurrenceText(template))
-                .accessibilityIdentifier("nextOccurrence")
+            NextOccurrenceRow(text: nextOccurrenceText(template))
             Toggle("Paused", isOn: Binding(get: { !template.isActive }, set: { model.setPaused(templateID, $0) }))
                 .accessibilityIdentifier("pauseToggle")
             Button("Remove from recurring set", role: .destructive) { isConfirmingRemoval = true }
@@ -69,5 +69,19 @@ struct TemplateEditorSection: View {
     private func commitTitle() {
         guard let current = model.template(id: templateID), current.title != title else { return }
         if !model.rename(templateID, to: title) { title = current.title }
+    }
+}
+
+struct NextOccurrenceRow: View {
+    let text: String
+
+    var body: some View {
+        HStack {
+            Text("Next occurrence")
+            Spacer()
+            Text(text)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("nextOccurrence")
+        }
     }
 }

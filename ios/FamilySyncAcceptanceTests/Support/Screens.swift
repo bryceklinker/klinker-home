@@ -49,6 +49,10 @@ extension AcceptanceTestCase {
         waitFor("templateStatus.\(title)")
     }
 
+    func templateSchedule(_ title: String) -> XCUIElement {
+        waitFor("templateSchedule.\(title)")
+    }
+
     func addOneOff(_ title: String) {
         waitFor("addTodoButton").tap()
         enterTitle(title)
@@ -60,15 +64,34 @@ extension AcceptanceTestCase {
         waitFor("addTodoButton").tap()
         enterTitle(title)
         waitFor("schedulePicker").buttons["Repeats"].tap()
-        if unit != "Week" { choose(unit, in: waitFor("unitPicker")) }
-        let increment = waitFor("intervalStepper").buttons
-            .matching(NSPredicate(format: "label ENDSWITH[c] 'Increment'")).firstMatch
-        for _ in 1 ..< max(interval, 1) {
-            increment.tap()
-        }
-        waitFor("startDatePicker")
+        fillRepeat(unit: unit, interval: interval)
         waitFor("addButton").tap()
         row(title)
+    }
+
+    func fillRepeat(unit: String = "Week", interval: Int = 1, startingInDays: Int = 0) {
+        if unit != "Week" { choose(unit, in: waitFor("unitPicker")) }
+        for _ in 1 ..< max(interval, 1) {
+            increment("intervalStepper")
+        }
+        if startingInDays > 0 { pickStart(daysFromToday: startingInDays) }
+    }
+
+    func increment(_ stepper: String) {
+        waitFor(stepper).buttons.matching(NSPredicate(format: "label ENDSWITH[c] 'Increment'")).firstMatch.tap()
+    }
+
+    /// The text the app shows for the local calendar day `value` `component`s from today.
+    /// The app stores days as UTC-midnight dates and formats them in UTC, so this does too.
+    func dayText(_ component: Calendar.Component = .day, _ value: Int = 0) -> String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        let today = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        guard let day = utc.date(from: today).flatMap({ utc.date(byAdding: component, value: value, to: $0) }) else {
+            XCTFail("no date \(value) \(component) from today")
+            return ""
+        }
+        return day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: .gmt))
     }
 
     func openManage() {
@@ -91,10 +114,23 @@ extension AcceptanceTestCase {
         waitFor(identifier).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     }
 
-    private func enterTitle(_ title: String) {
+    func enterTitle(_ title: String) {
         let field = waitFor("titleField")
         field.tap()
         field.typeText(title)
+    }
+
+    private func pickStart(daysFromToday days: Int) {
+        let start = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+        waitFor("startDatePicker").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        if !Calendar.current.isDate(start, equalTo: Date(), toGranularity: .month) {
+            app.buttons["Next Month"].tap()
+        }
+        let dayLabel = start.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        let dayButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", dayLabel)).firstMatch
+        XCTAssertTrue(dayButton.waitForExistence(timeout: Self.timeout), "no calendar day '\(dayLabel)'")
+        dayButton.tap()
+        app.navigationBars["New Todo"].tap()
     }
 
     private func choose(_ option: String, in picker: XCUIElement) {
