@@ -69,7 +69,10 @@ final class FailingStore: TodoStore {
 @MainActor
 func storeHolding(_ record: any PersistentModel) throws -> SwiftDataTodoStore {
     let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-    let container = try ModelContainer(for: TodoItemRecord.self, RecurringTemplateRecord.self, configurations: configuration)
+    let container = try ModelContainer(
+        for: TodoItemRecord.self, RecurringTemplateRecord.self,
+        configurations: configuration
+    )
     container.mainContext.insert(record)
     try container.mainContext.save()
     return SwiftDataTodoStore(container: container)
