@@ -1,5 +1,6 @@
 @testable import FamilySync
 import Foundation
+import SwiftData
 import Testing
 
 let stamp = EditStamp(now: Date(timeIntervalSince1970: 1_800_000_000), peerId: "peer-A")
@@ -62,4 +63,13 @@ final class FailingStore: TodoStore {
     func item(id _: UUID) throws -> TodoItem? { throw Failure() }
     func upsert(_: TodoItem) throws { throw Failure() }
     func upsert(_: RecurringTemplate) throws { throw Failure() }
+}
+
+@MainActor
+func storeHolding(_ record: any PersistentModel) throws -> SwiftDataTodoStore {
+    let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+    let container = try ModelContainer(for: TodoItemRecord.self, RecurringTemplateRecord.self, configurations: configuration)
+    container.mainContext.insert(record)
+    try container.mainContext.save()
+    return SwiftDataTodoStore(container: container)
 }

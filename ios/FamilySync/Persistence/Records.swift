@@ -1,6 +1,10 @@
 import Foundation
 import SwiftData
 
+enum RecordMappingError: Error, Equatable {
+    case unknownKind(String), unknownUnit(String), intervalBelowOne(Int)
+}
+
 @Model
 final class TodoItemRecord {
     @Attribute(.unique) var id: UUID
@@ -44,19 +48,22 @@ final class TodoItemRecord {
     }
 
     var domain: TodoItem {
-        TodoItem(
-            id: id,
-            title: title,
-            kind: TodoKind(rawValue: kindRaw) ?? .adhoc,
-            recurringTemplateId: recurringTemplateId,
-            periodIdentifier: periodIdentifier,
-            periodEnd: periodEnd.map(CalendarDay.init(storedDate:)),
-            isCompleted: isCompleted,
-            isDeleted: tombstoned,
-            createdAt: createdAt,
-            updatedAt: updatedAt,
-            updatedByPeerId: updatedByPeerId
-        )
+        get throws {
+            guard let kind = TodoKind(rawValue: kindRaw) else { throw RecordMappingError.unknownKind(kindRaw) }
+            return TodoItem(
+                id: id,
+                title: title,
+                kind: kind,
+                recurringTemplateId: recurringTemplateId,
+                periodIdentifier: periodIdentifier,
+                periodEnd: periodEnd.map(CalendarDay.init(storedDate:)),
+                isCompleted: isCompleted,
+                isDeleted: tombstoned,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                updatedByPeerId: updatedByPeerId
+            )
+        }
     }
 }
 
@@ -100,16 +107,26 @@ final class RecurringTemplateRecord {
     }
 
     var domain: RecurringTemplate {
-        RecurringTemplate(
-            id: id,
-            title: title,
-            order: order,
-            recurrenceRule: RecurrenceRule(unit: RecurrenceUnit(rawValue: unitRaw) ?? .week, interval: interval),
-            anchorDate: CalendarDay(storedDate: anchorDate),
-            isActive: isActive,
-            isDeleted: tombstoned,
-            updatedAt: updatedAt,
-            updatedByPeerId: updatedByPeerId
-        )
+        get throws {
+            try RecurringTemplate(
+                id: id,
+                title: title,
+                order: order,
+                recurrenceRule: recurrenceRule,
+                anchorDate: CalendarDay(storedDate: anchorDate),
+                isActive: isActive,
+                isDeleted: tombstoned,
+                updatedAt: updatedAt,
+                updatedByPeerId: updatedByPeerId
+            )
+        }
+    }
+
+    private var recurrenceRule: RecurrenceRule {
+        get throws {
+            guard let unit = RecurrenceUnit(rawValue: unitRaw) else { throw RecordMappingError.unknownUnit(unitRaw) }
+            guard interval >= 1 else { throw RecordMappingError.intervalBelowOne(interval) }
+            return RecurrenceRule(unit: unit, interval: interval)
+        }
     }
 }

@@ -24,11 +24,11 @@ final class SwiftDataTodoStore: TodoStore {
     }
 
     func items() throws -> [TodoItem] {
-        try context.fetch(FetchDescriptor<TodoItemRecord>()).map(\.domain)
+        try context.fetch(FetchDescriptor<TodoItemRecord>()).map { try $0.domain }
     }
 
     func templates() throws -> [RecurringTemplate] {
-        try context.fetch(FetchDescriptor<RecurringTemplateRecord>()).map(\.domain)
+        try context.fetch(FetchDescriptor<RecurringTemplateRecord>()).map { try $0.domain }
     }
 
     func item(id: UUID) throws -> TodoItem? {

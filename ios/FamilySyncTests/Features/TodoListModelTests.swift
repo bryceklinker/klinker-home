@@ -126,3 +126,12 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     #expect(first == first.lowercased())
     #expect(UUID(uuidString: first) != nil)
 }
+
+@MainActor
+@Test func givenStoredItemWithUnknownKind_whenRefreshed_thenErrorMessageSet() throws {
+    let record = TodoItemRecord(TodoItem.newOneOff(title: "Buy milk", stamp: stamp))
+    record.kindRaw = "chore"
+    let list = try TodoListModel(context: makeContext(store: storeHolding(record)))
+    list.refresh()
+    #expect(list.errorMessage != nil)
+}

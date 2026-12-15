@@ -122,3 +122,27 @@ private let quarterlyTemplate = RecurringTemplate(
     #expect(reread.recurrenceRule.interval == 2)
     #expect(reread.anchorDate == day(2027, 2, 14))
 }
+
+@MainActor
+@Test func givenItemRecordWithUnknownKind_whenItemsRead_thenUnknownKindThrown() throws {
+    let record = TodoItemRecord(recurringItem)
+    record.kindRaw = "chore"
+    let store = try storeHolding(record)
+    #expect(throws: RecordMappingError.unknownKind("chore")) { try store.items() }
+}
+
+@MainActor
+@Test func givenTemplateRecordWithUnknownUnit_whenTemplatesRead_thenUnknownUnitThrown() throws {
+    let record = RecurringTemplateRecord(quarterlyTemplate)
+    record.unitRaw = "fortnight"
+    let store = try storeHolding(record)
+    #expect(throws: RecordMappingError.unknownUnit("fortnight")) { try store.templates() }
+}
+
+@MainActor
+@Test func givenTemplateRecordWithIntervalBelowOne_whenTemplatesRead_thenIntervalBelowOneThrown() throws {
+    let record = RecurringTemplateRecord(quarterlyTemplate)
+    record.interval = 0
+    let store = try storeHolding(record)
+    #expect(throws: RecordMappingError.intervalBelowOne(0)) { try store.templates() }
+}

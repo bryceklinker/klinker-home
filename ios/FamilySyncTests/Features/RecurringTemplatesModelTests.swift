@@ -161,3 +161,12 @@ private struct WeeklyPlants {
     #expect(templates.templates.map(\.title) == ["A", "C", "B"])
     #expect(templates.templates.map(\.updatedAt) == [created, clock.now, clock.now])
 }
+
+@MainActor
+@Test func givenStoredTemplateWithUnknownUnit_whenReloaded_thenErrorMessageSet() throws {
+    let record = RecurringTemplateRecord(sampleTemplate(anchor: today))
+    record.unitRaw = "fortnight"
+    let templates = try RecurringTemplatesModel(context: makeContext(store: storeHolding(record)))
+    templates.reload()
+    #expect(templates.errorMessage != nil)
+}
