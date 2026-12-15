@@ -1,6 +1,7 @@
 import { AppleJwksHttpClient } from "./adapters/appleJwksHttpClient";
-import { EnvAllowlistSource } from "./adapters/envAllowlistSource";
-import { EnvSigningKeyProvider } from "./adapters/envSigningKeyProvider";
+import { StaticAllowlistSource } from "./adapters/staticAllowlistSource";
+import { StaticSigningKeyProvider } from "./adapters/staticSigningKeyProvider";
+import type { AppSettings } from "./config";
 import type { AllowlistSource } from "./ports/AllowlistSource";
 import type { AppleJwksClient } from "./ports/AppleJwksClient";
 import type { SigningKeyProvider } from "./ports/SigningKeyProvider";
@@ -18,22 +19,14 @@ export type AppContext = {
   tokenTtlSeconds: number;
 };
 
-type Env = Readonly<Record<string, string | undefined>>;
-
-function requireEnv(env: Env, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`${name} is not configured`);
-  return value;
-}
-
-export function createAppContextFromEnv(env: Env = process.env): AppContext {
+export function createAppContext(settings: AppSettings): AppContext {
   return {
     jwksClient: new AppleJwksHttpClient(),
-    allowlistSource: new EnvAllowlistSource(env),
-    signingKeyProvider: new EnvSigningKeyProvider(env),
+    allowlistSource: new StaticAllowlistSource(settings.FAMILY_ALLOWED_EMAILS),
+    signingKeyProvider: new StaticSigningKeyProvider(settings.RELAY_TOKEN_SIGNING_KEY),
     issuer: APPLE_ISSUER,
-    audience: requireEnv(env, "APPLE_AUDIENCE"),
-    familyId: requireEnv(env, "FAMILY_ID"),
+    audience: settings.APPLE_AUDIENCE,
+    familyId: settings.FAMILY_ID,
     tokenTtlSeconds: RELAY_TOKEN_TTL_SECONDS,
   };
 }

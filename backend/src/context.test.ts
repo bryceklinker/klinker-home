@@ -1,36 +1,28 @@
 import { describe, expect, it } from "bun:test";
-import { createAppContextFromEnv } from "./context";
+import { createAppContext } from "./context";
 import { AppleJwksHttpClient } from "./adapters/appleJwksHttpClient";
-import { EnvAllowlistSource } from "./adapters/envAllowlistSource";
-import { EnvSigningKeyProvider } from "./adapters/envSigningKeyProvider";
+import { StaticAllowlistSource } from "./adapters/staticAllowlistSource";
+import { StaticSigningKeyProvider } from "./adapters/staticSigningKeyProvider";
+import type { AppSettings } from "./config";
 
-const VALID_ENV = {
+const VALID_SETTINGS: AppSettings = {
   APPLE_AUDIENCE: "com.example.family-sync",
   FAMILY_ID: "family-1",
+  FAMILY_ALLOWED_EMAILS: "mom@icloud.com",
+  RELAY_TOKEN_SIGNING_KEY: "relay-signing-key-material",
+  PORT: 3000,
 };
 
-describe("createAppContextFromEnv", () => {
-  it("builds a context wiring the real env-backed adapters and config", () => {
-    const context = createAppContextFromEnv(VALID_ENV);
+describe("createAppContext", () => {
+  it("wires the real adapters and config from already-validated settings", () => {
+    const context = createAppContext(VALID_SETTINGS);
 
     expect(context.jwksClient).toBeInstanceOf(AppleJwksHttpClient);
-    expect(context.allowlistSource).toBeInstanceOf(EnvAllowlistSource);
-    expect(context.signingKeyProvider).toBeInstanceOf(EnvSigningKeyProvider);
+    expect(context.allowlistSource).toBeInstanceOf(StaticAllowlistSource);
+    expect(context.signingKeyProvider).toBeInstanceOf(StaticSigningKeyProvider);
     expect(context.issuer).toBe("https://appleid.apple.com");
     expect(context.audience).toBe("com.example.family-sync");
     expect(context.familyId).toBe("family-1");
     expect(context.tokenTtlSeconds).toBe(3600);
-  });
-
-  it("throws when APPLE_AUDIENCE is not configured", () => {
-    expect(() => createAppContextFromEnv({ FAMILY_ID: "family-1" })).toThrow(
-      "APPLE_AUDIENCE is not configured",
-    );
-  });
-
-  it("throws when FAMILY_ID is not configured", () => {
-    expect(() =>
-      createAppContextFromEnv({ APPLE_AUDIENCE: "com.example.family-sync" }),
-    ).toThrow("FAMILY_ID is not configured");
   });
 });

@@ -1,6 +1,8 @@
-import { createAppContextFromEnv } from "./context";
+import { loadAppSettings } from "./config";
+import { createAppContext } from "./context";
 import { Server } from "./server";
 
-const context = createAppContextFromEnv();
+const settings = loadAppSettings();
+const context = createAppContext(settings);
 const server = new Server(context);
-server.listen(Number(process.env["PORT"] ?? 3000));
+server.listen(settings.PORT);

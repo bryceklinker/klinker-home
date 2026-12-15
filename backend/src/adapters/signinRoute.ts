@@ -1,9 +1,14 @@
+import { z } from "zod";
 import { verifyAppleIdentityToken } from "../domain/appleIdentityToken";
 import { normalizeEmail } from "../domain/email";
 import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
 import type { AppleJwksClient } from "../ports/AppleJwksClient";
 import type { AllowlistSource } from "../ports/AllowlistSource";
 import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+
+const signinRequestBodySchema = z.object({
+  identityToken: z.string().min(1),
+});
 
 export type SigninHandlerDeps = {
   jwksClient: AppleJwksClient;
@@ -35,8 +40,8 @@ export function createSigninHandler(
 
 async function readIdentityToken(request: Request): Promise<string | null> {
   const body = await request.json().catch(() => null);
-  const identityToken = (body as { identityToken?: unknown } | null)?.identityToken;
-  return typeof identityToken === "string" ? identityToken : null;
+  const result = signinRequestBodySchema.safeParse(body);
+  return result.success ? result.data.identityToken : null;
 }
 
 async function verifyIdentity(deps: SigninHandlerDeps, token: string) {

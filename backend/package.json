@@ -15,7 +15,8 @@
   "dependencies": {
     "cache-manager": "^7.2.9",
     "elysia": "^1.4.32",
-    "jose": "^5.9.6"
+    "jose": "^5.9.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

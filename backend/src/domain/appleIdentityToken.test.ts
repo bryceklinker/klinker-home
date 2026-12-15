@@ -121,6 +121,27 @@ describe("verifyAppleIdentityToken", () => {
     expect(result).toBeNull();
   });
 
+  it("rejects a token whose email claim is not a string", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({
+      sub: "apple-sub-123",
+      email: 12345,
+      iss: ISSUER,
+      aud: AUDIENCE,
+      iat: now,
+      exp: now + 3600,
+    })
+      .setProtectedHeader({ alg: "RS256", kid: KEY_ID })
+      .sign(privateKey);
+
+    const result = await verifyAppleIdentityToken(token, jwks, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    });
+
+    expect(result).toBeNull();
+  });
+
   it("accepts a token right at the expiry boundary using the injected clock", async () => {
     const now = Math.floor(Date.now() / 1000);
     const token = await signToken({ iat: now, exp: now + 10 });

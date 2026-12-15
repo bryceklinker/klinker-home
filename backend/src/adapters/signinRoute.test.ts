@@ -127,6 +127,15 @@ describe("signin handler", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("returns a generic 403 when the identityToken field is not a string", async () => {
+    const handler = buildHandler();
+
+    const response = await handler(postSignin({ identityToken: 12345 }));
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  });
+
   it("returns a generic 403 for a malformed JSON body", async () => {
     const handler = buildHandler();
     const request = new Request("https://auth.example.com/auth/signin", {
