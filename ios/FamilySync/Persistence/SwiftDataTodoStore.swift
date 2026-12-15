@@ -36,20 +36,16 @@ final class SwiftDataTodoStore: TodoStore {
     }
 
     func upsert(_ item: TodoItem) throws {
-        if let record = try itemRecord(id: item.id) {
-            record.update(from: item)
-        } else {
-            context.insert(TodoItemRecord(item))
-        }
+        let record = try itemRecord(id: item.id) ?? TodoItemRecord(item)
+        record.update(from: item)
+        context.insert(record)
         try context.save()
     }
 
     func upsert(_ template: RecurringTemplate) throws {
-        if let record = try templateRecord(id: template.id) {
-            record.update(from: template)
-        } else {
-            context.insert(RecurringTemplateRecord(template))
-        }
+        let record = try templateRecord(id: template.id) ?? RecurringTemplateRecord(template)
+        record.update(from: template)
+        context.insert(record)
         try context.save()
     }
 

@@ -56,5 +56,6 @@ func currentPeriod(anchor: CalendarDay, rule: RecurrenceRule, today: CalendarDay
 
 private func estimatedIndex(anchor: CalendarDay, rule: RecurrenceRule, today: CalendarDay) -> Int {
     let elapsed = Calendar.utc.dateComponents([rule.component], from: anchor.date, to: today.date)
-    return (elapsed.value(for: rule.component) ?? 0) / rule.componentsPerStep
+    guard let units = elapsed.value(for: rule.component) else { preconditionFailure("UTC Gregorian arithmetic failed") }
+    return units / rule.componentsPerStep
 }

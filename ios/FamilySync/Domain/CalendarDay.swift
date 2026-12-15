@@ -43,8 +43,7 @@ struct CalendarDay: Hashable, Comparable, Sendable {
     }
 
     var identifier: String {
-        let components = Calendar.utc.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+        date.formatted(.iso8601.year().month().day())
     }
 
     static func < (lhs: CalendarDay, rhs: CalendarDay) -> Bool {
