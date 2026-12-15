@@ -14,10 +14,6 @@ struct FamilySyncApp: App {
         }
     }
 
-    private var significantTimeChanges: NotificationCenter.Publisher {
-        NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
-    }
-
     private func running(_ models: AppModels) -> some View {
         TodoListView()
             .environment(models.list)
@@ -25,7 +21,6 @@ struct FamilySyncApp: App {
             .onChange(of: scenePhase, initial: true) {
                 if scenePhase == .active { models.list.refresh() }
             }
-            .onReceive(significantTimeChanges) { _ in models.list.refresh() }
     }
 }
 

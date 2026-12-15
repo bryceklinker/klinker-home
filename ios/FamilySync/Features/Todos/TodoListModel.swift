@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -9,8 +10,9 @@ final class TodoListModel {
     private(set) var templatesByID: [UUID: RecurringTemplate] = [:]
     var errorMessage: String?
 
-    init(context: AppContext) {
+    init(context: AppContext, timeChanges: NotificationCenter = .default) {
         self.context = context
+        refreshOnSignificantTimeChange(timeChanges)
     }
 
     func refresh() {
@@ -35,6 +37,16 @@ final class TodoListModel {
         guard let title = normalizedTitle(title) else { return false }
         edit(id) { $0.title = title }
         return true
+    }
+
+    // Why: the model lives as long as the app, so the observer is never removed; it holds
+    // the model weakly. UIKit posts this notification on the main thread (at local midnight
+    // among others), so the block runs on the main actor.
+    private func refreshOnSignificantTimeChange(_ center: NotificationCenter) {
+        let name = UIApplication.significantTimeChangeNotification
+        _ = center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
     }
 
     private func edit(_ id: UUID, _ change: (inout TodoItem) -> Void) {

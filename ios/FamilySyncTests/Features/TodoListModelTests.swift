@@ -1,6 +1,7 @@
 @testable import FamilySync
 import Foundation
 import Testing
+import UIKit
 
 private let today = day(2026, 12, 10)
 
@@ -134,4 +135,18 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     let list = try TodoListModel(context: makeContext(store: storeHolding(record)))
     list.refresh()
     #expect(list.errorMessage != nil)
+}
+
+@MainActor
+@Test func givenCompletedWeeklyInstance_whenSignificantTimeChangePostedAWeekLater_thenNewIncompleteInstance() throws {
+    let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
+    let timeChanges = NotificationCenter()
+    let context = try makeContext(clock: clock)
+    let list = TodoListModel(context: context, timeChanges: timeChanges)
+    _ = RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: today)
+    list.refresh()
+    try list.toggleCompleted(#require(list.visible.first).id)
+    clock.advance(days: 7)
+    timeChanges.post(name: UIApplication.significantTimeChangeNotification, object: nil)
+    #expect(list.visible.map(\.isCompleted) == [false])
 }
