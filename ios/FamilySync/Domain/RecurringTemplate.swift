@@ -14,6 +14,7 @@ struct RecurringTemplate: Identifiable, Hashable, Sendable, SyncRecord {
 
 extension RecurringTemplate {
     func changingRule(to rule: RecurrenceRule, today: CalendarDay, stamp: EditStamp) -> RecurringTemplate {
+        guard rule != recurrenceRule else { return self }
         let newAnchor = nextPeriodStart(today: today)
         return edited(by: stamp) {
             $0.recurrenceRule = rule

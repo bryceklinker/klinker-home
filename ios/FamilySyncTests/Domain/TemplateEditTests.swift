@@ -75,3 +75,8 @@ private let changedToMonthlyOnDec10 = sampleTemplate(anchor: day(2026, 12, 2))
     let template = sampleTemplate(anchor: day(2026, 12, 2))
     #expect(template.status(today: day(2026, 12, 10)) == .active(next: day(2026, 12, 16)))
 }
+
+@Test func givenStartedTemplate_whenRuleChangedToSameRule_thenUnchanged() {
+    let template = sampleTemplate(anchor: day(2026, 12, 2))
+    #expect(template.changingRule(to: .weekly, today: day(2026, 12, 10), stamp: stamp) == template)
+}
