@@ -1,14 +1,11 @@
 import { Elysia } from "elysia";
-import { createSigninHandler } from "./adapters/signinRoute";
+import { createAuthRoutes } from "./routes/authRoutes";
 import type { AppContext } from "./context";
 
 function buildElysiaApp(context: AppContext) {
-  const signinHandler = createSigninHandler(context);
-  return new Elysia()
-    .post("/auth/signin", ({ request }) => signinHandler(request))
-    .onError(({ code }) => {
-      if (code === "NOT_FOUND") return new Response(null, { status: 404 });
-    });
+  return new Elysia().use(createAuthRoutes(context)).onError(({ code }) => {
+    if (code === "NOT_FOUND") return new Response(null, { status: 404 });
+  });
 }
 
 export class Server {
