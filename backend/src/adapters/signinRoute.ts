@@ -2,22 +2,13 @@ import { z } from "zod";
 import { verifyAppleIdentityToken } from "../domain/appleIdentityToken";
 import { normalizeEmail } from "../domain/email";
 import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
-import type { AppleJwksClient } from "../ports/AppleJwksClient";
-import type { AllowlistSource } from "../ports/AllowlistSource";
-import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+import type { AppContext } from "../context";
 
 const signinRequestBodySchema = z.object({
   identityToken: z.string().min(1),
 });
 
-export type SigninHandlerDeps = {
-  jwksClient: AppleJwksClient;
-  allowlistSource: AllowlistSource;
-  signingKeyProvider: SigningKeyProvider;
-  issuer: string;
-  audience: string;
-  familyId: string;
-  tokenTtlSeconds: number;
+export type SigninHandlerDeps = AppContext & {
   clock?: () => Date;
 };
 
