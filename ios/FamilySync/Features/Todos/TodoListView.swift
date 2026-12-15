@@ -51,12 +51,3 @@ struct TodoListView: View {
         }
     }
 }
-
-private extension View {
-    func errorAlert(_ message: Binding<String?>) -> some View {
-        let isPresented = Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })
-        return alert("Something went wrong", isPresented: isPresented) {} message: {
-            Text(message.wrappedValue ?? "")
-        }
-    }
-}
