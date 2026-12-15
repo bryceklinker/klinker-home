@@ -11,7 +11,7 @@ extension AcceptanceTestCase {
     func waitFor(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let found = element(identifier)
         XCTAssertTrue(
-            found.waitForExistence(timeout: Self.timeout),
+            found.exists || found.waitForExistence(timeout: Self.timeout),
             "'\(identifier)' never appeared",
             file: file,
             line: line
@@ -20,8 +20,9 @@ extension AcceptanceTestCase {
     }
 
     func assertGone(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let shown = element(identifier)
         XCTAssertTrue(
-            element(identifier).waitForNonExistence(timeout: Self.timeout),
+            !shown.exists || shown.waitForNonExistence(timeout: Self.timeout),
             "'\(identifier)' is still showing",
             file: file,
             line: line
