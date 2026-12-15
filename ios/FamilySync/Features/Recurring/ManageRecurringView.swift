@@ -19,7 +19,7 @@ struct ManageRecurringView: View {
         .navigationTitle("Recurring Todos")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .sheet(isPresented: $isAdding, onDismiss: model.reload) { AddTodoView(startsRepeating: true) }
+        .sheet(isPresented: $isAdding) { AddTodoView(startsRepeating: true) }
         .onAppear(perform: model.reload)
     }
 

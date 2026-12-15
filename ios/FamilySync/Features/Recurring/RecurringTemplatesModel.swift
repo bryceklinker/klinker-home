@@ -59,10 +59,7 @@ final class RecurringTemplatesModel {
 
     func addRecurring(title: String, rule: RecurrenceRule, start: CalendarDay) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        perform {
-            try context.store.upsert(newTemplate(title: title, rule: rule, start: start))
-            try runRollover(context)
-        }
+        perform { try context.store.upsert(newTemplate(title: title, rule: rule, start: start)) }
         return true
     }
 
