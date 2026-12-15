@@ -10,7 +10,8 @@ UNIT_RESULT=artifacts/unit/FamilySync.xcresult
 ACCEPTANCE_SIMULATOR="FamilySync Acceptance"
 ACCEPTANCE_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-17
 ACCEPTANCE_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-4
-LOCK_ROOT="${TMPDIR:-/tmp}/familysync-simulator-locks"
+LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
+PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
 FAST_STAGES=(format-check lint build test)
 
@@ -27,8 +28,15 @@ xcodebuild_pretty() {
   fi
 }
 
+# Why: concurrent runs in one worktree would both rewrite FamilySync.xcodeproj (xcodegen
+# fails with "File exists"), and a rewrite mid-build can disturb the other run's build. The
+# cache keeps an unchanged spec from rewriting the project at all.
 generate_project() {
-  (cd ios && xcodegen generate --quiet)
+  acquire_lock "$PROJECT_LOCK" "project generation"
+  (cd ios && xcodegen generate --quiet --use-cache)
+  local status=$?
+  release_lock
+  return "$status"
 }
 
 destination_udid() {
@@ -70,43 +78,45 @@ boot_simulator() {
   xcrun simctl bootstatus "$1" -b >/dev/null
 }
 
-release_simulator_lock() {
-  rm -rf "$LOCK_ROOT/$1"
+release_lock() {
+  [[ -z "$held_lock" ]] || rm -rf "${LOCK_ROOT:?}/$held_lock"
+  held_lock=""
 }
 
-# Why: `xcodebuild test` reinstalls the app on its simulator, so a second run on the same
-# simulator kills the first run's app mid-test ("Lost connection to the application").
-# mkdir is atomic, which makes it a lock on macOS (no flock). A lock whose recorded PID is
-# dead was left by a run killed with SIGKILL, so it is taken over.
-acquire_simulator_lock() {
+# Why: mkdir is atomic, which makes it a lock on macOS (no flock). A lock whose recorded PID
+# is dead was left by a run killed with SIGKILL, so it is taken over. The EXIT trap releases
+# whatever is held when a run is interrupted.
+acquire_lock() {
   local lock="$LOCK_ROOT/$1" holder is_waiting=""
   mkdir -p "$LOCK_ROOT"
   until mkdir "$lock" 2>/dev/null; do
     holder="$(cat "$lock/pid" 2>/dev/null || true)"
     if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
-      echo "removing stale lock on simulator $1 (pid $holder is gone)" >&2
-      release_simulator_lock "$1"
+      echo "removing stale lock for $2 (pid $holder is gone)" >&2
+      rm -rf "$lock"
       continue
     fi
-    [[ -n "$is_waiting" ]] || echo "waiting for simulator $1 — in use by verify.sh pid ${holder:-?} ($lock)" >&2
+    [[ -n "$is_waiting" ]] || echo "waiting for $2 — in use by verify.sh pid ${holder:-?} ($lock)" >&2
     is_waiting=1
     sleep 2
   done
   echo $$ >"$lock/pid"
-  trap "release_simulator_lock '$1'" EXIT
+  held_lock="$1"
 }
 
 # Why: the next run deletes the result bundle before testing, so a failure's evidence
-# moves aside to a timestamped name; only the latest few are kept.
+# moves aside to a timestamped name; only the latest few are kept. The log slice starts at
+# the run's start (a hung run leaves nothing in a fixed recent window) and drops XCTest's
+# accessibility-query chatter inside the app, which is ~95% of its log volume.
 keep_failed_bundle() {
-  local bundle="$1" udid="$2" dir stamp
+  local bundle="$1" udid="$2" started="$3" dir stamp
   dir="$(dirname "$bundle")"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   [[ -d "$bundle" ]] && mv "$bundle" "$dir/failed-$stamp.xcresult" &&
     echo "failed result bundle: $dir/failed-$stamp.xcresult" >&2
   if [[ "$bundle" == "$ACCEPTANCE_RESULT" ]]; then
-    xcrun simctl spawn "$udid" log show --last 5m --style compact \
-      --predicate 'process == "FamilySync" OR process == "FamilySyncAcceptanceTests-Runner"' \
+    xcrun simctl spawn "$udid" log show --start "$started" --style compact \
+      --predicate '(process == "FamilySync" AND subsystem != "com.apple.dt.xctest") OR process == "FamilySyncAcceptanceTests-Runner"' \
       >"$dir/failed-$stamp.log" 2>&1
     echo "simulator log: $dir/failed-$stamp.log" >&2
   fi
@@ -114,18 +124,22 @@ keep_failed_bundle() {
     while read -r old; do rm -rf "$old" "${old%.xcresult}.log"; done
 }
 
+# Why: `xcodebuild test` reinstalls the app on its simulator, so a second run on the same
+# simulator kills the first run's app mid-test ("Lost connection to the application"); runs
+# on one simulator therefore serialize. Each suite builds into its own DerivedData because
+# two concurrent builds sharing one fail on its locked build database.
 run_tests_on_simulator() {
-  local scheme="$1" bundle="$2" dest="$3" udid status=0
+  local scheme="$1" bundle="$2" dest="$3" udid started status=0
   udid="$(destination_udid "$dest")" || return 1
   generate_project || return 1
-  acquire_simulator_lock "$udid"
+  acquire_lock "simulator-$udid" "simulator $udid"
   boot_simulator "$udid" || status=1
   rm -rf "$bundle"
+  started="$(date '+%Y-%m-%d %H:%M:%S')"
   ((status)) || xcodebuild_pretty test -project "$PROJECT" -scheme "$scheme" -destination "$dest" \
-    -resultBundlePath "$bundle" || status=1
-  ((status)) && keep_failed_bundle "$bundle" "$udid"
-  release_simulator_lock "$udid"
-  trap - EXIT
+    -derivedDataPath "DerivedData/$scheme" -resultBundlePath "$bundle" || status=1
+  ((status)) && keep_failed_bundle "$bundle" "$udid" "$started"
+  release_lock
   return "$status"
 }
 
@@ -139,7 +153,8 @@ ios_stage() {
   case "$1" in
     format-check) swiftformat --lint ios ;;
     lint) swiftlint lint --strict ;;
-    build) generate_project && xcodebuild_pretty build -project "$PROJECT" -scheme FamilySync -destination "$DEST" ;;
+    build) generate_project && xcodebuild_pretty build -project "$PROJECT" -scheme FamilySync -destination "$DEST" \
+      -derivedDataPath DerivedData/FamilySync ;;
     test) run_tests_on_simulator FamilySync "$UNIT_RESULT" "$DEST" ;;
     acceptance) ios_acceptance ;;
   esac
@@ -161,6 +176,8 @@ case "${1:-}" in
   *) usage ;;
 esac
 
+held_lock=""
+trap release_lock EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 failed=()
