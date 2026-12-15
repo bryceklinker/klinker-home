@@ -42,7 +42,7 @@ private func openModels() -> Result<AppModels, any Error> {
             store: SwiftDataTodoStore.onDisk(url: url),
             peerId: PeerIdentity.load(),
             now: { Date() },
-            timeZone: { TimeZone.current }
+            timeZone: { TimeZone.autoupdatingCurrent }
         )
         return AppModels(list: TodoListModel(context: context), templates: RecurringTemplatesModel(context: context))
     }
