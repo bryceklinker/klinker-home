@@ -146,3 +146,11 @@ private let quarterlyTemplate = RecurringTemplate(
     let store = try storeHolding(record)
     #expect(throws: RecordMappingError.intervalBelowOne(0)) { try store.templates() }
 }
+
+@MainActor
+@Test func givenReanchoredTemplate_whenUpsertedThenRead_thenReanchoredFlagRoundTrips() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let reanchored = quarterlyTemplate.edited(by: storeStamp) { $0.isReanchored = true }
+    try store.upsert(reanchored)
+    #expect(try store.templates() == [reanchored])
+}

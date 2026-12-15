@@ -10,6 +10,7 @@ struct RecurringTemplate: Identifiable, Hashable, Sendable, SyncRecord {
     var isDeleted: Bool
     var updatedAt: Date
     var updatedByPeerId: String
+    var isReanchored = false
 }
 
 extension RecurringTemplate {
@@ -18,6 +19,7 @@ extension RecurringTemplate {
         let newAnchor = nextPeriodStart(today: today)
         return edited(by: stamp) {
             $0.recurrenceRule = rule
+            $0.isReanchored = isReanchored || anchorDate <= today
             $0.anchorDate = newAnchor
         }
     }
@@ -43,7 +45,7 @@ enum TemplateStatus: Equatable {
 extension RecurringTemplate {
     func status(today: CalendarDay) -> TemplateStatus {
         guard isActive else { return .paused }
-        guard anchorDate <= today else { return .startsOn(anchorDate) }
+        guard anchorDate <= today || isReanchored else { return .startsOn(anchorDate) }
         return .active(next: nextPeriodStart(today: today))
     }
 }

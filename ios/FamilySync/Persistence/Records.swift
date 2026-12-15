@@ -75,6 +75,8 @@ final class RecurringTemplateRecord {
     var unitRaw: String
     var interval: Int
     var anchorDate: Date
+    // Why: the default lets SwiftData migrate stores written before the column existed.
+    var isReanchored = false
     var isActive: Bool
     // Why: a stored `isDeleted` collides with PersistentModel.isDeleted and reads back false.
     var tombstoned: Bool
@@ -88,6 +90,7 @@ final class RecurringTemplateRecord {
         unitRaw = template.recurrenceRule.unit.rawValue
         interval = template.recurrenceRule.interval
         anchorDate = template.anchorDate.date
+        isReanchored = template.isReanchored
         isActive = template.isActive
         tombstoned = template.isDeleted
         updatedAt = template.updatedAt
@@ -100,6 +103,7 @@ final class RecurringTemplateRecord {
         unitRaw = template.recurrenceRule.unit.rawValue
         interval = template.recurrenceRule.interval
         anchorDate = template.anchorDate.date
+        isReanchored = template.isReanchored
         isActive = template.isActive
         tombstoned = template.isDeleted
         updatedAt = template.updatedAt
@@ -117,7 +121,8 @@ final class RecurringTemplateRecord {
                 isActive: isActive,
                 isDeleted: tombstoned,
                 updatedAt: updatedAt,
-                updatedByPeerId: updatedByPeerId
+                updatedByPeerId: updatedByPeerId,
+                isReanchored: isReanchored
             )
         }
     }
