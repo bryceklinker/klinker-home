@@ -1,4 +1,4 @@
-ios/*.xcodeproj/
+source/frontend/*.xcodeproj/
 DerivedData/
 .build/
 *.xcuserstate

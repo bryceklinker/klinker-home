@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4.1}"
-PROJECT=ios/FamilySync.xcodeproj
+PROJECT=source/frontend/FamilySync.xcodeproj
 ACCEPTANCE_RESULT=artifacts/acceptance/FamilySyncAcceptance.xcresult
 UNIT_RESULT=artifacts/unit/FamilySync.xcresult
 ACCEPTANCE_SIMULATOR="FamilySync Acceptance"
@@ -33,7 +33,7 @@ xcodebuild_pretty() {
 # cache keeps an unchanged spec from rewriting the project at all.
 generate_project() {
   acquire_lock "$PROJECT_LOCK" "project generation"
-  (cd ios && xcodegen generate --quiet --use-cache)
+  (cd source/frontend && xcodegen generate --quiet --use-cache)
   local status=$?
   release_lock
   return "$status"
@@ -151,7 +151,7 @@ ios_acceptance() {
 
 ios_stage() {
   case "$1" in
-    format-check) swiftformat --lint ios ;;
+    format-check) swiftformat --lint source/frontend ;;
     lint) swiftlint lint --strict ;;
     build) generate_project && xcodebuild_pretty build -project "$PROJECT" -scheme FamilySync -destination "$DEST" \
       -derivedDataPath DerivedData/FamilySync ;;

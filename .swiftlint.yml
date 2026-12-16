@@ -1,5 +1,5 @@
 included:
-  - ios
+  - source/frontend
 opt_in_rules:
   - force_unwrapping
 function_body_length:

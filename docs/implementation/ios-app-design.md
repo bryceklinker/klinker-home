@@ -7,7 +7,7 @@ for whoever builds on the macOS machine — no code is written here.
 
 ## Suggested project layout
 ```
-ios/FamilySync/
+source/frontend/FamilySync/
   FamilySyncApp.swift          # App entry point, session/auth state root
   Features/
     Todos/

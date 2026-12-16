@@ -63,9 +63,9 @@ migrations** — later increments may require deleting and reinstalling.
   interpreting what the user picks.
 
 ## How it's built (Claude's calls — check these)
-- **Project generation:** XcodeGen (`ios/project.yml`); the generated
+- **Project generation:** XcodeGen (`source/frontend/project.yml`); the generated
   `.xcodeproj` is gitignored. Layout per `ios-app-design.md`'s "Suggested
-  project layout" under `ios/`.
+  project layout" under `source/frontend/`.
 - **Persistence:** SwiftData, behind the `TodoStore` protocol. SwiftData
   `@Model` classes live only in `Persistence/` and map to/from the plain
   `Domain` structs.
@@ -224,7 +224,7 @@ future).
   changed record, so records are sync-ready.
 
 ## Tooling deliverables
-- `ios/project.yml` (XcodeGen): app target + unit test target, iOS 26,
+- `source/frontend/project.yml` (XcodeGen): app target + unit test target, iOS 26,
   team/bundle above, Swift 6 language mode.
 - `.swiftlint.yml` enabling: function body length (warn ~20, error ~40
   lines; "~10 lines is the point to look" stays guidance), cyclomatic
