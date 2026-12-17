@@ -45,10 +45,12 @@ struct TodoDetailView: View {
     private func recurring(_ item: TodoItem) -> some View {
         let template = item.recurringTemplateId.flatMap { list.templatesByID[$0] }
         let editable = item.recurringTemplateId.flatMap(templates.template(id:))
+        let schedule = (editable ?? template).map { scheduleLabel(for: $0.recurrenceRule) } ?? "Recurring"
         Section {
             Text(item.title)
             doneToggle(item)
-            LabeledContent("Schedule", value: template.map { scheduleLabel(for: $0.recurrenceRule) } ?? "Recurring")
+            LabeledContent("Schedule", value: schedule)
+                .accessibilityIdentifier("detailSchedule")
             LabeledContent("This period", value: periodText(item))
             if editable == nil {
                 NextOccurrenceRow(text: "Removed")

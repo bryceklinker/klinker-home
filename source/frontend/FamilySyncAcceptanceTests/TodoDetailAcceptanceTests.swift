@@ -32,12 +32,14 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
         XCTAssertEqual(waitFor("nextOccurrence").label, dayText(.day, 7))
         replaceText(in: "templateTitleField", with: "Water the garden\n")
         increment("templateIntervalStepper")
+        XCTAssertEqual(waitFor("detailSchedule").label, "Schedule, Every 2 weeks")
         goBack()
         XCTAssertEqual(schedule("Water the plants").label, "Every 2 weeks")
         assertGone("row.Water the garden")
     }
 
     private func assertRecurringEditsKept() {
+        row("Call a plumber")
         assertGone("row.File old receipts")
         row("Water the plants").tap()
         XCTAssertEqual(waitFor("templateTitleField").value as? String, "Water the garden")
