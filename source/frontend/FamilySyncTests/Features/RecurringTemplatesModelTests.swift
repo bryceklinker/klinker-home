@@ -216,3 +216,18 @@ private struct WeeklyPlants {
     #expect(isNotified.withLock { $0 })
     #expect(templates.today == day(2026, 12, 11))
 }
+
+@MainActor
+@Test(arguments: [true, false])
+func givenTemplateByAnotherPeer_whenPausedOrRemoved_thenStoredTemplateStampedWithThisPeer(isPausing: Bool) throws {
+    let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
+    let store = try SwiftDataTodoStore.inMemory()
+    let created = sampleTemplate(anchor: today)
+    try store.upsert(created)
+    let templates = try RecurringTemplatesModel(context: makeContext(clock: clock, store: store))
+    if isPausing { templates.setPaused(created.id, true) } else { templates.remove(created.id) }
+    let stored = try #require(store.templates().first)
+    #expect(isPausing ? !stored.isActive : stored.isDeleted)
+    #expect(stored.updatedAt == clock.now)
+    #expect(stored.updatedByPeerId == "peer-test")
+}

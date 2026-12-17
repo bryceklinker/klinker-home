@@ -163,3 +163,11 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     timeChanges.post(name: UIApplication.significantTimeChangeNotification, object: nil)
     #expect(list.visible.map(\.isCompleted) == [false])
 }
+
+@MainActor
+@Test func givenWeeklyStartedThreeWeeksAgo_whenFirstRefresh_thenOnlyCurrentPeriodStored() throws {
+    let context = try makeContext()
+    let list = listAfterAddingWeekly(starting: day(2026, 11, 19), context: context)
+    #expect(try context.store.items().map(\.periodIdentifier) == ["2026-12-10"])
+    #expect(list.visible.count == 1)
+}
