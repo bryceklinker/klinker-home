@@ -35,12 +35,7 @@ private struct AppModels {
 private func openModels() -> Result<AppModels, any Error> {
     Result {
         let url = ProcessInfo.processInfo.environment["FAMILYSYNC_STORE_URL"].map(URL.init(fileURLWithPath:))
-        let context = try AppContext(
-            store: SwiftDataTodoStore.onDisk(url: url),
-            peerId: PeerIdentity.load(),
-            now: { Date() },
-            timeZone: { TimeZone.autoupdatingCurrent }
-        )
+        let context = try AppContext.live(store: SwiftDataTodoStore.onDisk(url: url), peerId: PeerIdentity.load())
         return AppModels(list: TodoListModel(context: context), templates: RecurringTemplatesModel(context: context))
     }
 }

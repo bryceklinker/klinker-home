@@ -7,6 +7,10 @@ struct AppContext {
     let now: () -> Date
     let timeZone: () -> TimeZone
 
+    static func live(store: any TodoStore, peerId: String) -> AppContext {
+        AppContext(store: store, peerId: peerId, now: { Date() }, timeZone: { TimeZone.autoupdatingCurrent })
+    }
+
     var today: CalendarDay {
         CalendarDay(containing: now(), in: timeZone())
     }
