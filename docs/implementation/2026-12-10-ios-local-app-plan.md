@@ -155,7 +155,7 @@ source/frontend/FamilySyncTests/
   - **iOS stage:** if `command -v xcodebuild` is missing, print `iOS: xcodebuild not found — skipped` and continue. Otherwise, per stage:
     - `format-check` → `swiftformat --lint source/frontend`
     - `lint` → `swiftlint lint --strict`
-    - `build` → `(cd ios && xcodegen generate) && xcodebuild -project source/frontend/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
+    - `build` → `(cd source/frontend && xcodegen generate) && xcodebuild -project source/frontend/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
     - `test` → the same, with `test`
   - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4.1}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
   - **`acceptance` stage** (not part of the no-argument run, which stays fast; run explicitly and in CI):

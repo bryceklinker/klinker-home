@@ -38,11 +38,13 @@ commands:
 # Increment 1 is local-only: no backend, so the acceptance suite drives the
 # app on a local simulator. Each test gets a fresh on-disk store via the
 # FAMILYSYNC_STORE_URL launch environment variable, so there is nothing to
-# clean up between runs. The simulator is overridable with
-# IOS_SIM_DESTINATION.
+# clean up between runs. Acceptance runs on its own simulator, "FamilySync
+# Acceptance" (created by verify.sh if missing), under a per-simulator lock;
+# override with IOS_ACCEPTANCE_DESTINATION. Unit tests/build use "iPhone 17"
+# (IOS_SIM_DESTINATION). Failed runs keep artifacts/acceptance/failed-*.
 acceptance_env:
   project_name: family-sync-local-sim
-  destination:  "platform=iOS Simulator,name=iPhone 17,OS=26.4.1"
+  destination:  "FamilySync Acceptance (iPhone 17, iOS 26.4) -- see scripts/verify.sh"
 
 diagnostics:
   artifacts_dir: artifacts/acceptance

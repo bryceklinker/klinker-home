@@ -158,6 +158,13 @@ Fix used here (matches Bryce's "new IDs, never touch past todos"):
    Both cases get unit tests. Until `today` reaches `anchorDate`, rollover
    creates nothing new for that template. All changed fields are written
    in the same edit, so every device computes the same thing.
+   - Changing to the rule the template already has is a no-op (no
+     re-anchor, no new edit stamp).
+   - A re-anchor also sets `isReanchored = true` on the template (a synced
+     field). Manage shows "Next: <anchorDate>" for a re-anchored template
+     and "Starts <anchorDate>" only for a future start date the user picked.
+     Switching away and back (monthly → weekly → monthly) keeps the new
+     anchor; it does not restore the original start (decided 2026-12-15).
 
 `ios-app-design.md` is updated to match in the same commit as this spec.
 
