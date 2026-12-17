@@ -81,6 +81,10 @@ extension AcceptanceTestCase {
         waitFor(stepper).buttons.matching(NSPredicate(format: "label ENDSWITH[c] 'Increment'")).firstMatch.tap()
     }
 
+    func decrement(_ stepper: String) {
+        waitFor(stepper).buttons.matching(NSPredicate(format: "label ENDSWITH[c] 'Decrement'")).firstMatch.tap()
+    }
+
     /// The text the app shows for the local calendar day `value` `component`s from today.
     /// The app stores days as UTC-midnight dates and formats them in UTC, so this does too.
     func dayText(_ component: Calendar.Component = .day, _ value: Int = 0) -> String {

@@ -29,6 +29,7 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
     }
 
     private func editRecurring() {
+        assertAddSheetStartDateIsADatePicker()
         addRecurring("Water the plants")
         row("Water the plants").tap()
         XCTAssertEqual(waitFor("changesApplyFootnote").label, "Changes apply starting next period.")
@@ -36,11 +37,21 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
         XCTAssertFalse(app.datePickers.firstMatch.exists, "start date is editable after creation")
         XCTAssertEqual(waitFor("nextOccurrence").label, dayText(.day, 7))
         replaceText(in: "templateTitleField", with: "Water the garden\n")
+        decrement("templateIntervalStepper")
+        XCTAssertEqual(waitFor("templateIntervalStepper").value as? String, "1", "interval went below 1")
         increment("templateIntervalStepper")
         XCTAssertEqual(waitFor("detailSchedule").label, "Schedule, Every 2 weeks")
         goBack()
         XCTAssertEqual(schedule("Water the plants").label, "Every 2 weeks")
         assertGone("row.Water the garden")
+    }
+
+    private func assertAddSheetStartDateIsADatePicker() {
+        waitFor("addTodoButton").tap()
+        waitFor("schedulePicker").buttons["Repeats"].tap()
+        let startPicker = app.datePickers["startDatePicker"]
+        XCTAssertTrue(startPicker.waitForExistence(timeout: Self.timeout), "start date isn't a date picker")
+        app.buttons["Cancel"].tap()
     }
 
     private func assertRecurringEditsKept() {
