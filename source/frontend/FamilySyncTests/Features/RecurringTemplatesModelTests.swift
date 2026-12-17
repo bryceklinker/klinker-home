@@ -1,6 +1,9 @@
 @testable import FamilySync
 import Foundation
+import Observation
+import Synchronization
 import Testing
+import UIKit
 
 private let today = day(2026, 12, 10)
 
@@ -186,4 +189,17 @@ private struct WeeklyPlants {
     let templates = try RecurringTemplatesModel(context: makeContext(zone: "America/Los_Angeles"))
     let picked = try #require(ISO8601DateFormatter().date(from: "2026-12-11T07:45:00Z"))
     #expect(templates.startDay(picked: picked) == day(2026, 12, 10))
+}
+
+@MainActor
+@Test func givenTodayObserved_whenSignificantTimeChangePostedNextDay_thenObserversNotifiedOfTheNewDay() throws {
+    let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
+    let timeChanges = NotificationCenter()
+    let templates = try RecurringTemplatesModel(context: makeContext(clock: clock), timeChanges: timeChanges)
+    let isNotified = Mutex(false)
+    withObservationTracking { _ = templates.today } onChange: { isNotified.withLock { $0 = true } }
+    clock.advance(days: 1)
+    timeChanges.post(name: UIApplication.significantTimeChangeNotification, object: nil)
+    #expect(isNotified.withLock { $0 })
+    #expect(templates.today == day(2026, 12, 11))
 }

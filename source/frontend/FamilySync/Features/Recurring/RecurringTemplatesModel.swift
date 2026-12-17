@@ -6,14 +6,13 @@ import Observation
 final class RecurringTemplatesModel {
     private let context: AppContext
     private(set) var templates: [RecurringTemplate] = []
+    private(set) var today: CalendarDay
     var errorMessage: String?
 
-    init(context: AppContext) {
+    init(context: AppContext, timeChanges: NotificationCenter = .default) {
         self.context = context
-    }
-
-    var today: CalendarDay {
-        context.today
+        today = context.today
+        onSignificantTimeChange(in: timeChanges) { [weak self] in self?.today = context.today }
     }
 
     func startDay(picked: Date) -> CalendarDay {
