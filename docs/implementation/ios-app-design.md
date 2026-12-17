@@ -71,7 +71,8 @@ machinery nobody's asked for yet.
 | `title`                | `String`  | |
 | `kind`                 | `enum { recurring, adhoc }` | |
 | `recurringTemplateId`  | `UUID?`   | set only when `kind == .recurring` |
-| `periodIdentifier`     | `String?` | identifies which occurrence period this instance belongs to (see "Recurrence rollover" below); set only when `kind == .recurring` |
+| `periodIdentifier`     | `String?` | the period's start day, `yyyy-MM-dd` (see "Recurrence rollover" below); set only when `kind == .recurring` |
+| `periodEnd`            | `Date?`   | date-only (see "Dates and time zones"): first day *after* this instance's period; the instance is visible while `today < periodEnd`. Set only when `kind == .recurring` |
 | `assignedToSub`        | `String?` | the `sub` of whoever it's assigned to, or `nil` for unassigned. Must be a `sub` the device already knows about — see "Assigning todos to people" below |
 | `isCompleted`          | `Bool`    | |
 | `isDeleted`            | `Bool`    | tombstone — see "Deletion" below |
@@ -104,7 +105,7 @@ not built speculatively).
 | `title`             | `String`         | |
 | `order`             | `Int`            | display ordering |
 | `recurrenceRule`    | `RecurrenceRule` | defaults to weekly (`{ unit: .week, interval: 1 }`) unless the user chooses otherwise |
-| `anchorDate`        | `Date`           | set once at creation, never recomputed — the fixed reference point every period is counted from (see "Recurrence rollover" below); this is what makes period computation deterministic across devices |
+| `anchorDate`        | `Date`           | date-only (see "Dates and time zones"): the day periods are counted from — the creation day, or a start date the user picked (possibly in the future). Moved only when the recurrence rule changes (see "Change the recurrence interval" below); because the move is itself a synced field change, period computation stays deterministic across devices |
 | `isActive`          | `Bool`           | paused — stops future rollover without removing it from the management list or touching already-created instances |
 | `isDeleted`         | `Bool`           | tombstone — permanently removed, same pattern as `TodoItem.isDeleted` below |
 | `updatedAt`         | `Date`           | same conflict-resolution treatment as TodoItem |
@@ -126,10 +127,11 @@ combined list the user checks items off on day-to-day (that list only
 ever shows *instances*, not templates). From it:
 - **Add**: creates a new `RecurringTemplate` (title + order,
   `recurrenceRule` defaulting to weekly unless the user picks a different
-  unit/interval, `anchorDate = now`, `isActive = true`) and immediately
-  runs the rollover routine for just that template against its current
-  period, so it shows up in the combined list right away rather than
-  waiting for the next period boundary.
+  unit/interval, `anchorDate` = today or the user's chosen start date,
+  `isActive = true`) and immediately runs the rollover routine for just
+  that template, so it shows up in the combined list right away (unless
+  its start date is in the future) rather than waiting for the next period
+  boundary.
 - **Edit title/order**: updates the template going forward only. A
   `TodoItem` instance snapshots its `title` at creation time (same as an
   ad-hoc item) rather than live-joining to the template — so renaming a
@@ -138,12 +140,14 @@ ever shows *instances*, not templates). From it:
   a fresh instance is rolled over.
 - **Change the recurrence interval**: updates `recurrenceRule` going
   forward only, same reasoning as a title edit — the current period's
-  already-created instance is untouched, and the *next* period computed
-  from `anchorDate` uses the new rule. Because period computation is a
-  pure function of `(anchorDate, recurrenceRule, now)` (see "Recurrence
-  rollover" below), changing the rule doesn't require migrating or
-  recomputing anything about past instances — the arithmetic simply
-  starts producing different-sized periods from here on.
+  already-created instance is untouched. If `anchorDate <= today`, the same
+  edit also moves `anchorDate` to the end of the current period under the
+  *old* rule, so the new rule's first period starts exactly when the
+  current one ends. If `anchorDate > today` (a future start date, or a
+  second change before the first took effect), only `recurrenceRule`
+  changes. Because every new period's identifier is its start day, and all
+  past instances started before the new anchor, new instances can never
+  collide with past ones.
 - **Pause** (`isActive = false`): stops future periods from getting a new
   instance; does not touch any instance already created for the current
   or past periods.
@@ -166,33 +170,41 @@ the duplicate. This is the same category of offline-partition tradeoff
 already accepted for message delivery in sync-protocol-design.md, not a new
 problem.
 
+## Dates and time zones
+All dates/times are stored and transmitted in **UTC**; only the UI uses the
+local time zone. Recurrence uses **date-only** values (`anchorDate`, period
+starts, `periodEnd`): a calendar day stored as UTC midnight of that Y-M-D.
+All `Domain/` date math uses a Gregorian calendar pinned to UTC (POSIX
+locale), never `Calendar.current`. The app layer converts "now" into the
+user's local calendar day and passes it into `Domain` as `today`. Every device
+therefore computes identical periods and IDs, and each resets at its own
+local midnight.
+
 ## Recurrence rollover — deterministic instance IDs
-Every time the app becomes active (foreground, or a background sync pass),
-and for every active `RecurringTemplate`, it computes that template's
-**current period index** and ensures a `TodoItem` instance exists for the
-`(templateId, periodIndex)` pair.
+Every time the app becomes active (foreground, local midnight via
+`significantTimeChangeNotification`, or a background sync pass), and for
+every active, non-deleted `RecurringTemplate` with `anchorDate <= today`, it
+computes the template's **current period** `[start, end)` and ensures a
+`TodoItem` instance exists for `(templateId, start)`.
 
-The period index is a pure function of `(anchorDate, recurrenceRule, now)`,
-computed identically by every peer with no coordination needed:
-- `unit: .day` — `floor(daysBetween(anchorDate, now) / interval)`
-- `unit: .week` — `floor(daysBetween(anchorDate, now) / 7 / interval)`
-  (so weekly is `interval: 1` here, and this is exactly the ISO-week-like
-  behavior the original weekly-only design had; bi-weekly is the same
-  arithmetic with `interval: 2`)
-- `unit: .month` — `floor(monthsBetween(anchorDate, now) / interval)`
-  (calendar-month arithmetic, not a fixed day count, since months vary in
-  length)
-- `unit: .year` — `floor(yearsBetween(anchorDate, now) / interval)`
+Periods start at `anchorDate + n × interval` units and are computed from the
+anchor directly each time, never chained:
+- `unit: .day` — every `interval` days
+- `unit: .week` — every `7 × interval` days
+- `unit: .month` — every `interval` calendar months (same day of month,
+  clamped to the last day of shorter months)
+- `unit: .year` — every `interval` calendar years
 
-`periodIdentifier` is just that index, stringified (e.g. `"42"`) — it
-doesn't need to encode the unit or interval itself, since it's always
-interpreted alongside its own template's `recurrenceRule` and `anchorDate`,
-never compared across different templates.
+`periodIdentifier` is the period's start day formatted `yyyy-MM-dd`
+(UTC/POSIX). The instance's `periodEnd` is the next period's start. Only
+the current period is created; missed periods are not backfilled.
 
 **Critical design point, unchanged from the original weekly-only
 design:** derive the instance's `id` deterministically from `(templateId,
-periodIdentifier)` — e.g. a UUID v5/namespace-hash of the two values
-concatenated — rather than a random UUID. Two family members' phones
+periodIdentifier)` — UUID v5 under a fixed, hard-coded namespace UUID, with
+name = UTF-8 of `templateId.uuidString.lowercased() + "|" +
+periodIdentifier` — rather than a random UUID. The exact bytes matter:
+every device must produce the same id. Two family members' phones
 independently rolling over the same period while both offline will then
 generate items with the *same id*, so when they reconnect, reconciliation
 naturally treats them as the same item (deduped by `id`, resolved by the

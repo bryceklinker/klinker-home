@@ -21,3 +21,4 @@ the user-facing behavior this doc is satisfying.
 | `container-image-security.md` | Docker image build/runtime security rules (non-root user, no Docker socket, no privileged mode, multi-stage builds, etc.) and why each exists |
 | `acceptance-testing-design.md` | End-to-end verification that the app and API work together: the multi-peer sync harness, the full UI suite, and the scoped dev-only test-auth bypass for automating Sign-in-with-Apple |
 | `observability-design.md` | OpenTelemetry instrumentation plan (signals, alerting, runtime levers, cost/retention) exported to Azure Monitor |
+| `backend-project-structure.md` | The backend's apps/packages (core/models/api) monorepo layout, the controller pattern for routes, and why |

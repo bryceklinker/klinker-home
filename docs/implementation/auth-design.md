@@ -13,7 +13,7 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    stable per Apple ID + your Team/App, NOT the email, which may be a
    relayed private-relay address and isn't guaranteed present after the
    first sign-in).
-3. Client POSTs `identityToken` to the backend `/auth/signin` endpoint.
+3. Client POSTs `identityToken` to the backend `/auth/sign-in` endpoint.
 4. On success, backend returns a short-lived **relay token** (see below).
    Client stores it in Keychain and uses it to open the sync WebSocket
    (sync-protocol-design.md).
@@ -22,7 +22,7 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    `performRequests` with `.existingAccount`) to refresh without prompting
    the user again, as long as the Apple credential is still valid.
 
-## Backend `/auth/signin` (stateless HTTPS endpoint)
+## Backend `/auth/sign-in` (stateless HTTPS endpoint)
 1. Fetch Apple's public signing keys from
    `https://appleid.apple.com/auth/keys` (cache with normal HTTP caching
    headers; Apple rotates keys infrequently).
@@ -79,7 +79,7 @@ Pipeline (unchanged in spirit from before, simplified in content):
    --value "$FAMILY_ALLOWED_EMAILS"` (Azure Key Vault — see
    infrastructure-design.md for the resource and its RBAC wiring).
 3. **Auth API reads the list from the secrets manager** (cached briefly,
-   e.g. 60s TTL) on each `/auth/signin` request, normalizes/splits it, and
+   e.g. 60s TTL) on each `/auth/sign-in` request, normalizes/splits it, and
    checks membership by normalized email — see step 4 above. Updating
    membership only needs the publish workflow re-run, never a redeploy.
 
@@ -121,7 +121,7 @@ The relay (backend-relay-design.md) validates the relay token's signature
 and expiry on every new WebSocket connection, and reads `familyId`/`sub`
 from its claims to place the connection in the right room — it does **not**
 re-check the allowlist itself; allowlist enforcement happens once, at
-issuance in `/auth/signin`. If a member must be revoked immediately
+issuance in `/auth/sign-in`. If a member must be revoked immediately
 (not just blocked from future logins), shorten the relay token TTL rather
 than building a revocation list — at family scale, "revoked within an hour"
 is an acceptable tradeoff for staying stateless.
