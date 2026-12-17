@@ -1,4 +1,4 @@
-import type { SigningKeyProvider } from "../src/ports/SigningKeyProvider";
+import type { SigningKeyProvider } from "@family-sync/core";
 
 export class FakeSigningKeyProvider implements SigningKeyProvider {
   constructor(private signingKey: Uint8Array) {}

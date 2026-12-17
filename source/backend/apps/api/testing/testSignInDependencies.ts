@@ -1,4 +1,4 @@
-import type { AppContext } from "../src/context";
+import type { SignInDependencies } from "@family-sync/core";
 import { FakeAllowlistSource } from "./fakeAllowlistSource";
 import { FakeAppleJwksClient } from "./fakeAppleJwksClient";
 import { FakeSigningKeyProvider } from "./fakeSigningKeyProvider";
@@ -11,21 +11,21 @@ export const TEST_TOKEN_TTL_SECONDS = 3600;
 const DEFAULT_ALLOWED_EMAILS = ["member@icloud.com"];
 const DEFAULT_SIGNING_KEY = new TextEncoder().encode("test-relay-signing-key");
 
-export type TestAppContext = AppContext & {
+export type TestSignInDependencies = SignInDependencies & {
   allowlistSource: FakeAllowlistSource;
   signingKeyProvider: FakeSigningKeyProvider;
   jwksClient: FakeAppleJwksClient;
 };
 
-export type TestAppContextOverrides = {
+export type TestSignInDependenciesOverrides = {
   allowlistSource?: FakeAllowlistSource;
   signingKeyProvider?: FakeSigningKeyProvider;
   jwksClient?: FakeAppleJwksClient;
 };
 
-export function createTestAppContext(
-  overrides: TestAppContextOverrides = {},
-): TestAppContext {
+export function createTestSignInDependencies(
+  overrides: TestSignInDependenciesOverrides = {},
+): TestSignInDependencies {
   return {
     jwksClient: overrides.jwksClient ?? new FakeAppleJwksClient(),
     allowlistSource:

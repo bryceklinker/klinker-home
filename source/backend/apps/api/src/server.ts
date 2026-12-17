@@ -1,9 +1,9 @@
 import { Elysia } from "elysia";
-import { createAuthRoutes } from "./routes/authRoutes";
-import type { AppContext } from "./context";
+import { createAuthController } from "./controllers/authController";
+import type { SignInDependencies } from "@family-sync/core";
 
-function buildElysiaApp(context: AppContext) {
-  return new Elysia().use(createAuthRoutes(context)).onError(({ code }) => {
+function buildElysiaApp(deps: SignInDependencies) {
+  return new Elysia().use(createAuthController(deps)).onError(({ code }) => {
     if (code === "NOT_FOUND") return new Response(null, { status: 404 });
   });
 }
@@ -12,8 +12,8 @@ export class Server {
   private readonly elysia: ReturnType<typeof buildElysiaApp>;
   private resolvedPort: number | null = null;
 
-  constructor(context: AppContext) {
-    this.elysia = buildElysiaApp(context);
+  constructor(deps: SignInDependencies) {
+    this.elysia = buildElysiaApp(deps);
   }
 
   listen(port: number): void {

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
 import { FakeAllowlistSource } from "../../testing/fakeAllowlistSource";
 import { FakeAppleJwksClient } from "../../testing/fakeAppleJwksClient";
-import { TEST_AUDIENCE, TEST_FAMILY_ID, TEST_ISSUER } from "../../testing/testAppContext";
+import {
+  TEST_AUDIENCE,
+  TEST_FAMILY_ID,
+  TEST_ISSUER,
+} from "../../testing/testSignInDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
@@ -18,52 +22,52 @@ function appleClaimsFor(email: string) {
   };
 }
 
-function postSignin(baseUrl: string, body: unknown): Promise<Response> {
-  return fetch(`${baseUrl}/auth/signin`, {
+function postSignIn(baseUrl: string, body: unknown): Promise<Response> {
+  return fetch(`${baseUrl}/auth/sign-in`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-describe("POST /auth/signin (real server, real HTTP)", () => {
+describe("POST /auth/sign-in (real server, real HTTP)", () => {
   let handle: TestServerHandle;
 
   afterEach(async () => {
     await handle.stop();
   });
 
-  it("routes to the real signin handler and issues a relay token for an allowed, validly signed identity token", async () => {
+  it("routes to the real sign-in controller and issues a relay token for an allowed, validly signed identity token", async () => {
     handle = startTestServer();
-    const identityToken = await handle.context.jwksClient.signToken(
+    const identityToken = await handle.deps.jwksClient.signToken(
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignin(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle.baseUrl, { identityToken });
 
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { relayToken: string; expiresAt: string };
-    const signingKey = await handle.context.signingKeyProvider.getSigningKey();
+    const signingKey = await handle.deps.signingKeyProvider.getSigningKey();
     const { payload: relayClaims } = await jwtVerify(payload.relayToken, signingKey);
     expect(relayClaims.sub).toBe("apple-sub-123");
     expect(relayClaims["familyId"]).toBe(TEST_FAMILY_ID);
-    expect(handle.context.allowlistSource.calls).toEqual(["member@icloud.com"]);
+    expect(handle.deps.allowlistSource.calls).toEqual(["member@icloud.com"]);
   });
 
   it("passes each request's own body through intact, independent of prior requests", async () => {
     handle = startTestServer();
-    const firstToken = await handle.context.jwksClient.signToken({
+    const firstToken = await handle.deps.jwksClient.signToken({
       ...appleClaimsFor("member@icloud.com"),
       sub: "apple-sub-first",
     });
-    const secondToken = await handle.context.jwksClient.signToken({
+    const secondToken = await handle.deps.jwksClient.signToken({
       ...appleClaimsFor("member@icloud.com"),
       sub: "apple-sub-second",
     });
-    const signingKey = await handle.context.signingKeyProvider.getSigningKey();
+    const signingKey = await handle.deps.signingKeyProvider.getSigningKey();
 
-    const firstResponse = await postSignin(handle.baseUrl, { identityToken: firstToken });
-    const secondResponse = await postSignin(handle.baseUrl, {
+    const firstResponse = await postSignIn(handle.baseUrl, { identityToken: firstToken });
+    const secondResponse = await postSignIn(handle.baseUrl, {
       identityToken: secondToken,
     });
 
@@ -80,11 +84,11 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
 
   it("returns a generic 403 with an empty body for an email not on the allowlist", async () => {
     handle = startTestServer({ allowlistSource: new FakeAllowlistSource([]) });
-    const identityToken = await handle.context.jwksClient.signToken(
+    const identityToken = await handle.deps.jwksClient.signToken(
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignin(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle.baseUrl, { identityToken });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -97,7 +101,7 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignin(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle.baseUrl, { identityToken });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -106,7 +110,7 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body when the identityToken field is missing", async () => {
     handle = startTestServer();
 
-    const response = await postSignin(handle.baseUrl, {});
+    const response = await postSignIn(handle.baseUrl, {});
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -115,7 +119,7 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body when the identityToken field is not a string", async () => {
     handle = startTestServer();
 
-    const response = await postSignin(handle.baseUrl, { identityToken: 12345 });
+    const response = await postSignIn(handle.baseUrl, { identityToken: 12345 });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -124,7 +128,7 @@ describe("POST /auth/signin (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body for a malformed JSON body", async () => {
     handle = startTestServer();
 
-    const response = await fetch(`${handle.baseUrl}/auth/signin`, {
+    const response = await fetch(`${handle.baseUrl}/auth/sign-in`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "not json",

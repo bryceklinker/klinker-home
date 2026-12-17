@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { createTestAppContext } from "../testing/testAppContext";
+import { createTestSignInDependencies } from "../testing/testSignInDependencies";
 import { Server } from "./server";
 
 describe("Server", () => {
   let server: Server;
 
   beforeEach(() => {
-    server = new Server(createTestAppContext());
+    server = new Server(createTestSignInDependencies());
   });
 
   afterEach(async () => {
@@ -32,10 +32,10 @@ describe("Server", () => {
     expect(await response.text()).toBe("");
   });
 
-  it("returns 404 with an empty body for GET /auth/signin", async () => {
+  it("returns 404 with an empty body for GET /auth/sign-in", async () => {
     server.listen(0);
 
-    const response = await fetch(`${server.baseUrl}/auth/signin`, { method: "GET" });
+    const response = await fetch(`${server.baseUrl}/auth/sign-in`, { method: "GET" });
 
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("");

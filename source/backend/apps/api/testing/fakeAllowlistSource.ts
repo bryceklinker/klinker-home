@@ -1,4 +1,4 @@
-import type { AllowlistSource } from "../src/ports/AllowlistSource";
+import type { AllowlistSource } from "@family-sync/core";
 
 export class FakeAllowlistSource implements AllowlistSource {
   calls: string[] = [];

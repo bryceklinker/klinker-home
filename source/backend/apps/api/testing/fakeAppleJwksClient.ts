@@ -1,6 +1,6 @@
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import type { JSONWebKeySet, KeyLike } from "jose";
-import type { AppleJwksClient } from "../src/ports/AppleJwksClient";
+import type { AppleJwksClient } from "@family-sync/core";
 
 const KEY_ID = "test-key-1";
 
