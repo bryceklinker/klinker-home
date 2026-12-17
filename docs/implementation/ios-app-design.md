@@ -109,6 +109,7 @@ not built speculatively).
 | `order`             | `Int`            | display ordering |
 | `recurrenceRule`    | `RecurrenceRule` | defaults to weekly (`{ unit: .week, interval: 1 }`) unless the user chooses otherwise |
 | `anchorDate`        | `Date`           | date-only (see "Dates and time zones"): the day periods are counted from — the creation day, or a start date the user picked (possibly in the future). Moved only when the recurrence rule changes (see "Change the recurrence interval" below); because the move is itself a synced field change, period computation stays deterministic across devices |
+| `isReanchored`      | `Bool`           | set when a rule change moved `anchorDate` (an already-started template); synced. The UI shows "Next: <anchorDate>" for these and "Starts <anchorDate>" only for a future start date the user picked. Changing to the rule already set is a no-op |
 | `isActive`          | `Bool`           | paused — stops future rollover without removing it from the management list or touching already-created instances |
 | `isDeleted`         | `Bool`           | tombstone — permanently removed, same pattern as `TodoItem.isDeleted` below |
 | `updatedAt`         | `Date`           | same conflict-resolution treatment as TodoItem |
