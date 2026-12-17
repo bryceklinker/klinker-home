@@ -7,32 +7,35 @@ for whoever builds on the macOS machine — no code is written here.
 
 ## Suggested project layout
 ```
-source/frontend/FamilySync/
-  FamilySyncApp.swift          # App entry point, session/auth state root
-  Features/
-    Todos/
-      TodoListView.swift       # Combined recurring + ad-hoc list UI
-      TodoRowView.swift
-      AddTodoView.swift
-      TodoListViewModel.swift  # @Observable, talks to TodoStore
-  Domain/
-    TodoItem.swift              # Pure model + merge logic (see below)
-    RecurringTemplate.swift
-    RecurrenceRule.swift         # unit + interval, see "Recurrence rule" below
-    MemberProfile.swift          # known-member cache entry (name, avatar) -- see below
-    AvatarPlan.swift              # pure function: (displayName, sub) -> (initials, colorIndex)
-    TodoStore.swift             # Protocol: local persistence + reconciliation entry points
-  Rendering/
-    AvatarRenderer.swift          # SwiftUI/ImageRenderer: (initials, colorIndex) -> image data --
-                                   #   deliberately NOT in Domain/, since rasterizing needs
-                                   #   SwiftUI/UIKit (see "Default avatar generation" below)
-  Persistence/
-    SwiftDataTodoStore.swift    # SwiftData implementation of TodoStore
-  Sync/            (increment 5 — see sync-protocol-design.md)
-  Auth/            (increment 3 — see auth-design.md)
-FamilySyncTests/
-  TodoReconciliationTests.swift # Pure-logic tests, no device/network needed
-  RecurrenceRolloverTests.swift
+source/frontend/
+  project.yml                    # XcodeGen; the .xcodeproj is generated, not committed
+  FamilySync/
+    FamilySyncApp.swift          # App entry; opens the store, builds models, launch-failure view
+    App/                         # Composition root (may import SwiftUI/UIKit)
+      AppContext.swift           # store + peer id + clock + device zone (autoupdating); "today"
+      PeerIdentity.swift
+      RolloverRunner.swift       # runs Domain rollover against the store
+      SignificantTimeChange.swift # midnight / zone-change refresh hook
+    Domain/                      # Pure: Foundation + CryptoKit only, all math in UTC
+      CalendarDay.swift          # date-only value, 00:00Z; yyyy-MM-dd identifier
+      RecurrenceRule.swift       # unit + interval, period stepping from the anchor
+      RecurringTemplate.swift    # incl. isReanchored, rule-change re-anchoring
+      TodoItem.swift  TodoTitle.swift  EditStamp.swift
+      Rollover.swift             # due instance for the current period
+      VisibleTodos.swift         # visibility + sort
+      UUIDv5.swift               # deterministic instance ids
+      TodoStore.swift            # persistence protocol
+    Features/
+      Todos/                     # list, row, add sheet, detail, list model, alerts
+      Recurring/                 # Manage screen, template editor, templates model
+    Persistence/
+      Records.swift              # SwiftData @Model records <-> Domain (throwing mapping)
+      SwiftDataTodoStore.swift
+    Rendering/       (later — avatar rasterizing, see "Default avatar generation")
+    Sync/            (increment 5 — see sync-protocol-design.md)
+    Auth/            (increment 3 — see auth-design.md)
+  FamilySyncTests/               # Swift Testing unit suite (Domain, Persistence, Features, App)
+  FamilySyncAcceptanceTests/     # XCUITest journeys; fresh store per test via FAMILYSYNC_STORE_URL
 ```
 Keep `Domain/` free of SwiftData/UIKit imports — it's pure Swift logic
 (the todo model + merge/rollover algorithms). That lets the hardest logic

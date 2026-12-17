@@ -87,6 +87,7 @@ scripts/verify.sh format-check # just the formatter check, both stacks
 scripts/verify.sh lint         # just lint, both stacks
 scripts/verify.sh build        # just build, both stacks
 scripts/verify.sh test         # just the unit suite, both stacks
+scripts/verify.sh acceptance   # the slow outer-loop suite only (never part of the no-argument run)
 ```
 
 One script with a subcommand, not four near-duplicate scripts — per
@@ -96,8 +97,17 @@ written twice.
 
 What each stage does, per stack:
 - **iOS** (only if `xcodebuild` is actually available — i.e. running on
-  macOS with Xcode): `swiftformat --lint`, `swiftlint`, `xcodebuild
-  build`, `xcodebuild test`.
+  macOS with Xcode): `swiftformat --lint source/frontend`, `swiftlint`,
+  `xcodebuild build`, `xcodebuild test`, after regenerating the project
+  from `source/frontend/project.yml` with XcodeGen. Unit tests run on the
+  "iPhone 17" simulator (`IOS_SIM_DESTINATION`); `acceptance` runs on its
+  own "FamilySync Acceptance" simulator (`IOS_ACCEPTANCE_DESTINATION`,
+  created if missing). Every simulator stage boots the simulator fully
+  first and takes a per-simulator lock, so concurrent runs queue instead
+  of reinstalling the app under each other; each suite builds into its
+  own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
+  for acceptance, a simulator log slice) as
+  `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
 - **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side):
   `bun x prettier --check .`, `bun x eslint .`, `bun build ...`, `bun test`.
@@ -118,11 +128,8 @@ Lane 2 check calls `scripts/verify.sh` with no argument, and
 thing to run and one thing to point at, not several.
 
 **Scope note**: `scripts/verify.sh` is itself Lane 2 (`CONTRIBUTING.md`) —
-it executes — so writing and testing the real script is implementation
-work for whoever starts building on the macOS machine, through the normal
-branch+PR+review flow, once there's an iOS project and a backend project
-for it to actually verify. This section is its documented contract, not
-the script itself.
+it executes. The iOS half exists (increment 1); the backend half prints
+"backend: no project yet — skipped" until there is a backend project.
 
 ## Open questions deferred to the implementer
 - **Cloud provider is decided: Azure**, Container Apps (auth API) + Web
