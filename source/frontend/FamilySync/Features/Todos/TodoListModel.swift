@@ -15,12 +15,18 @@ final class TodoListModel {
     }
 
     func refresh() {
-        perform { try runRollover(context) }
+        perform {
+            try runRollover(context)
+            return true
+        }
     }
 
     func addOneOff(title: String) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        return perform { try context.store.upsert(TodoItem.newOneOff(title: title, stamp: context.stamp)) }
+        return perform {
+            try context.store.upsert(TodoItem.newOneOff(title: title, stamp: context.stamp))
+            return true
+        }
     }
 
     func toggleCompleted(_ id: UUID) {
@@ -33,23 +39,24 @@ final class TodoListModel {
 
     func rename(_ id: UUID, to title: String) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        edit(id) { $0.title = title }
-        return true
+        return edit(id) { $0.title = title }
     }
 
-    private func edit(_ id: UUID, _ change: (inout TodoItem) -> Void) {
+    @discardableResult
+    private func edit(_ id: UUID, _ change: (inout TodoItem) -> Void) -> Bool {
         perform {
-            guard let item = try context.store.item(id: id) else { return }
+            guard let item = try context.store.item(id: id) else { return false }
             try context.store.upsert(item.edited(by: context.stamp, change))
+            return true
         }
     }
 
     @discardableResult
-    private func perform(_ work: () throws -> Void) -> Bool {
+    private func perform(_ work: () throws -> Bool) -> Bool {
         do {
-            try work()
+            let isDone = try work()
             try reload()
-            return true
+            return isDone
         } catch {
             errorMessage = error.localizedDescription
             return false

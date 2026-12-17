@@ -117,6 +117,19 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     #expect(list.errorMessage != nil)
 }
 
+@MainActor
+@Test func givenFailingStore_whenRename_thenNotRenamedAndErrorMessageSet() throws {
+    let list = try TodoListModel(context: makeContext(store: FailingStore()))
+    #expect(!list.rename(UUID(), to: "Laundry"))
+    #expect(list.errorMessage != nil)
+}
+
+@MainActor
+@Test func givenNoSuchTodo_whenRename_thenNotRenamed() throws {
+    let list = try TodoListModel(context: makeContext())
+    #expect(!list.rename(UUID(), to: "Laundry"))
+}
+
 @Test func givenFreshDefaults_whenPeerIdentityLoadedTwice_thenSameStoredLowercaseID() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

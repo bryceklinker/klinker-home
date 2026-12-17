@@ -32,6 +32,19 @@ private let today = day(2026, 12, 10)
 }
 
 @MainActor
+@Test func givenFailingStore_whenTemplateRenamed_thenNotRenamedAndErrorMessageSet() throws {
+    let templates = try RecurringTemplatesModel(context: makeContext(store: FailingStore()))
+    #expect(!templates.rename(UUID(), to: "Trash"))
+    #expect(templates.errorMessage != nil)
+}
+
+@MainActor
+@Test func givenNoSuchTemplate_whenRenamed_thenNotRenamed() throws {
+    let templates = try RecurringTemplatesModel(context: makeContext())
+    #expect(!templates.rename(UUID(), to: "Trash"))
+}
+
+@MainActor
 private struct WeeklyPlants {
     let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
     let list: TodoListModel

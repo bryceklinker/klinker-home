@@ -25,8 +25,7 @@ final class RecurringTemplatesModel {
 
     func rename(_ id: UUID, to title: String) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        edit(id) { $0.title = title }
-        return true
+        return edit(id) { $0.title = title }
     }
 
     func changeRule(_ id: UUID, to rule: RecurrenceRule) {
@@ -49,16 +48,20 @@ final class RecurringTemplatesModel {
             for (order, template) in reordered.enumerated() where template.order != order {
                 try context.store.upsert(template.edited(by: stamp) { $0.order = order })
             }
+            return true
         }
     }
 
     func reload() {
-        perform {}
+        perform { true }
     }
 
     func addRecurring(title: String, rule: RecurrenceRule, start: CalendarDay) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        return perform { try context.store.upsert(newTemplate(title: title, rule: rule, start: start)) }
+        return perform {
+            try context.store.upsert(newTemplate(title: title, rule: rule, start: start))
+            return true
+        }
     }
 
     private func newTemplate(title: String, rule: RecurrenceRule, start: CalendarDay) throws -> RecurringTemplate {
@@ -77,23 +80,26 @@ final class RecurringTemplatesModel {
         )
     }
 
-    private func edit(_ id: UUID, _ change: (inout RecurringTemplate) -> Void) {
+    @discardableResult
+    private func edit(_ id: UUID, _ change: (inout RecurringTemplate) -> Void) -> Bool {
         replace(id) { $0.edited(by: context.stamp, change) }
     }
 
-    private func replace(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) {
+    @discardableResult
+    private func replace(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) -> Bool {
         perform {
-            guard let template = try context.store.templates().first(where: { $0.id == id }) else { return }
+            guard let template = try context.store.templates().first(where: { $0.id == id }) else { return false }
             try context.store.upsert(change(template))
+            return true
         }
     }
 
     @discardableResult
-    private func perform(_ work: () throws -> Void) -> Bool {
+    private func perform(_ work: () throws -> Bool) -> Bool {
         do {
-            try work()
+            let isDone = try work()
             templates = try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
-            return true
+            return isDone
         } catch {
             errorMessage = error.localizedDescription
             return false
