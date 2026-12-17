@@ -3,9 +3,9 @@
 > **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache, avatar generation), [`todo-assignment.feature`](../features/todo-assignment.feature)
 
 Native Swift + SwiftUI, iOS only. This document is implementation guidance
-for whoever builds on the macOS machine — no code is written here.
+for the iOS app in `source/frontend/`; increment 1 (local-only) is built.
 
-## Suggested project layout
+## Project layout
 ```
 source/frontend/
   project.yml                    # XcodeGen; the .xcodeproj is generated, not committed
