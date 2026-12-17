@@ -59,8 +59,7 @@ final class RecurringTemplatesModel {
 
     func addRecurring(title: String, rule: RecurrenceRule, start: CalendarDay) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        perform { try context.store.upsert(newTemplate(title: title, rule: rule, start: start)) }
-        return true
+        return perform { try context.store.upsert(newTemplate(title: title, rule: rule, start: start)) }
     }
 
     private func newTemplate(title: String, rule: RecurrenceRule, start: CalendarDay) throws -> RecurringTemplate {
@@ -90,12 +89,15 @@ final class RecurringTemplatesModel {
         }
     }
 
-    private func perform(_ work: () throws -> Void) {
+    @discardableResult
+    private func perform(_ work: () throws -> Void) -> Bool {
         do {
             try work()
             templates = try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 }

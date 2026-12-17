@@ -21,8 +21,7 @@ final class TodoListModel {
 
     func addOneOff(title: String) -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        perform { try context.store.upsert(TodoItem.newOneOff(title: title, stamp: context.stamp)) }
-        return true
+        return perform { try context.store.upsert(TodoItem.newOneOff(title: title, stamp: context.stamp)) }
     }
 
     func toggleCompleted(_ id: UUID) {
@@ -56,12 +55,15 @@ final class TodoListModel {
         }
     }
 
-    private func perform(_ work: () throws -> Void) {
+    @discardableResult
+    private func perform(_ work: () throws -> Void) -> Bool {
         do {
             try work()
             try reload()
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 

@@ -111,9 +111,9 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
 }
 
 @MainActor
-@Test func givenFailingStore_whenAddOneOff_thenErrorMessageSet() throws {
+@Test func givenFailingStore_whenAddOneOff_thenNotAddedAndErrorMessageSet() throws {
     let list = try TodoListModel(context: makeContext(store: FailingStore()))
-    _ = list.addOneOff(title: "Dry cleaning")
+    #expect(!list.addOneOff(title: "Dry cleaning"))
     #expect(list.errorMessage != nil)
 }
 

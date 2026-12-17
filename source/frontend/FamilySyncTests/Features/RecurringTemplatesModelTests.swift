@@ -22,9 +22,9 @@ private let today = day(2026, 12, 10)
 }
 
 @MainActor
-@Test func givenFailingStore_whenAddRecurring_thenErrorMessageSet() throws {
+@Test func givenFailingStore_whenAddRecurring_thenNotAddedAndErrorMessageSet() throws {
     let templates = try RecurringTemplatesModel(context: makeContext(store: FailingStore()))
-    _ = templates.addRecurring(title: "Trash", rule: .weekly, start: today)
+    #expect(!templates.addRecurring(title: "Trash", rule: .weekly, start: today))
     #expect(templates.errorMessage != nil)
 }
 
