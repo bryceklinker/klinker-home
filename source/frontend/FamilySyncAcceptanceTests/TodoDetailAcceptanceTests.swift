@@ -13,11 +13,15 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
         row("Call plumber").tap()
         replaceText(in: "detailTitleField", with: "Call the plumber\n")
         relaunch()
-        row("Call the plumber")
+        row("Call the plumber").tap()
+        replaceText(in: "detailTitleField", with: "Call a plumber")
+        goBack()
+        row("Call a plumber")
 
         addOneOff("File old receipts")
         row("File old receipts").tap()
         waitFor("deleteButton").tap()
+        row("Call a plumber")
         assertGone("row.File old receipts")
     }
 
