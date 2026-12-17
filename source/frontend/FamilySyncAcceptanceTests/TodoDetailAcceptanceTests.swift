@@ -11,6 +11,9 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
     private func editOneOffs() {
         addOneOff("Call plumber")
         row("Call plumber").tap()
+        let created = waitFor("createdDate").label
+        let createdToday = "Created, \(Date().formatted(date: .numeric, time: .omitted))"
+        XCTAssertTrue(created.hasPrefix(createdToday), "'\(created)' doesn't start with '\(createdToday)'")
         replaceText(in: "detailTitleField", with: "Call the plumber\n")
         relaunch()
         row("Call the plumber").tap()
@@ -28,7 +31,9 @@ final class TodoDetailAcceptanceTests: AcceptanceTestCase {
     private func editRecurring() {
         addRecurring("Water the plants")
         row("Water the plants").tap()
-        waitFor("changesApplyFootnote")
+        XCTAssertEqual(waitFor("changesApplyFootnote").label, "Changes apply starting next period.")
+        XCTAssertEqual(waitFor("periodRange").label, "This period, \(dayText()) – \(dayText(.day, 6))")
+        XCTAssertFalse(app.datePickers.firstMatch.exists, "start date is editable after creation")
         XCTAssertEqual(waitFor("nextOccurrence").label, dayText(.day, 7))
         replaceText(in: "templateTitleField", with: "Water the garden\n")
         increment("templateIntervalStepper")

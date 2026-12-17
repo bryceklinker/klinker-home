@@ -34,6 +34,7 @@ struct TodoDetailView: View {
             .accessibilityIdentifier("detailTitleField")
         doneToggle(item)
         LabeledContent("Created", value: item.createdAt.formatted())
+            .accessibilityIdentifier("createdDate")
         Button("Delete", role: .destructive) {
             list.delete(itemID)
             dismiss()
@@ -52,6 +53,7 @@ struct TodoDetailView: View {
             LabeledContent("Schedule", value: schedule)
                 .accessibilityIdentifier("detailSchedule")
             LabeledContent("This period", value: periodText(item))
+                .accessibilityIdentifier("periodRange")
             if editable == nil {
                 NextOccurrenceRow(text: "Removed")
             }
