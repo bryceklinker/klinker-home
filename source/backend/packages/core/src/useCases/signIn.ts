@@ -57,8 +57,15 @@ async function issueRelayToken(
     now,
     deps.tokenTtlSeconds,
   );
-  const signingKey = await deps.signingKeyProvider.getSigningKey();
-  const relayToken = await signRelayToken(relayClaims, signingKey);
+  const relayToken = await signRelayTokenWithProvidedKey(deps, relayClaims);
   const expiresAt = new Date(relayClaims.exp * 1000).toISOString();
   return { ok: true, relayToken, expiresAt };
+}
+
+async function signRelayTokenWithProvidedKey(
+  deps: SignInDependencies,
+  relayClaims: Parameters<typeof signRelayToken>[0],
+): Promise<string> {
+  const signingKey = await deps.signingKeyProvider.getSigningKey();
+  return signRelayToken(relayClaims, signingKey);
 }
