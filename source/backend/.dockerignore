@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+node_modules
+dist
+**/testing
+**/*.test.ts
+*.md
+**/.prettierrc.json
+**/eslint.config.js
+eslint.config.base.js
+tsconfig.base.json
