@@ -1,0 +1,64 @@
+import { verifyAppleIdentityToken } from "../domain/appleIdentityToken";
+import { normalizeEmail } from "../domain/email";
+import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
+import type { AllowlistSource } from "../ports/AllowlistSource";
+import type { AppleJwksClient } from "../ports/AppleJwksClient";
+import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+
+export type SignInDependencies = {
+  jwksClient: AppleJwksClient;
+  allowlistSource: AllowlistSource;
+  signingKeyProvider: SigningKeyProvider;
+  issuer: string;
+  audience: string;
+  familyId: string;
+  tokenTtlSeconds: number;
+  clock?: () => Date;
+};
+
+export type SignInInput = {
+  identityToken: string;
+};
+
+export type SignInResult =
+  { ok: true; relayToken: string; expiresAt: string } | { ok: false };
+
+export async function signIn(
+  deps: SignInDependencies,
+  input: SignInInput,
+): Promise<SignInResult> {
+  const claims = await verifyIdentity(deps, input.identityToken);
+  if (!claims) return { ok: false };
+
+  const allowed = await deps.allowlistSource.isAllowed(normalizeEmail(claims.email));
+  if (!allowed) return { ok: false };
+
+  return issueRelayToken(deps, claims.sub);
+}
+
+async function verifyIdentity(deps: SignInDependencies, token: string) {
+  const jwks = await deps.jwksClient.fetchJwks();
+  const now = deps.clock?.() ?? new Date();
+  return verifyAppleIdentityToken(token, jwks, {
+    issuer: deps.issuer,
+    audience: deps.audience,
+    now,
+  });
+}
+
+async function issueRelayToken(
+  deps: SignInDependencies,
+  sub: string,
+): Promise<SignInResult> {
+  const now = deps.clock?.() ?? new Date();
+  const relayClaims = buildRelayTokenClaims(
+    sub,
+    deps.familyId,
+    now,
+    deps.tokenTtlSeconds,
+  );
+  const signingKey = await deps.signingKeyProvider.getSigningKey();
+  const relayToken = await signRelayToken(relayClaims, signingKey);
+  const expiresAt = new Date(relayClaims.exp * 1000).toISOString();
+  return { ok: true, relayToken, expiresAt };
+}
