@@ -154,7 +154,7 @@ of them are path-filtered to `source/frontend/**`, `scripts/**`,
 `.swiftlint.yml`, `.swiftformat` and the workflow itself. It runs on
 GitHub's `xcode-27` image. The `macos-26` image tops out at Xcode 26.6,
 and the project is built with Xcode 27.0. Xcode 27.0 is selected
-explicitly through `DEVELOPER_DIR`, with the iOS 27.0 simulator runtime
+explicitly with `xcode-select`, with the iOS 27.0 simulator runtime
 (`IOS_SIM_RUNTIME`). A first step fails the job with an error if either is
 missing. xcodegen, swiftlint, swiftformat and xcbeautify come from
 Homebrew.
