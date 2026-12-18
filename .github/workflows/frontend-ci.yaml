@@ -1,0 +1,93 @@
+# Builds, tests and prepares the iOS app for an App Store release. Uploading to App Store
+# Connect and publishing are deliberately out of scope (docs/app-store-release/README.md).
+name: frontend-ci
+
+on:
+  pull_request:
+    paths:
+      - source/frontend/**
+      - scripts/**
+      - .github/workflows/frontend-ci.yaml
+      - .swiftlint.yml
+      - .swiftformat
+  push:
+    branches: [main]
+    paths:
+      - source/frontend/**
+      - scripts/**
+      - .github/workflows/frontend-ci.yaml
+      - .swiftlint.yml
+      - .swiftformat
+  workflow_dispatch:
+
+# Superseded PR runs are cancelled; every push to main keeps its own run, because a
+# release is cut from a commit with a green run.
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fast checks (format-check, lint, build, test)
+            id: fast-checks
+            stage: ""
+          - name: Acceptance
+            id: acceptance
+            stage: acceptance
+          - name: Release archive (unsigned)
+            id: archive
+            stage: archive
+          - name: App Store screenshots
+            id: screenshots
+            stage: screenshots
+    env:
+      XCODE_VERSION: "27.0"
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      IOS_SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          version="$(xcodebuild -version | head -1)" && echo "$version"
+          [[ "$version" == "Xcode $XCODE_VERSION" ]] ||
+            { echo "::error::Xcode $XCODE_VERSION not found at $DEVELOPER_DIR"; ls -d /Applications/Xcode*; exit 1; }
+          [[ "$(xcrun simctl list runtimes -j)" == *"\"$IOS_SIM_RUNTIME\""* ]] ||
+            { echo "::error::simulator runtime $IOS_SIM_RUNTIME is missing"; xcrun simctl list runtimes; exit 1; }
+
+      - name: Install tools
+        run: brew install xcodegen swiftlint swiftformat xcbeautify
+
+      - name: scripts/verify.sh ${{ matrix.stage }}
+        run: scripts/verify.sh ${{ matrix.stage }}
+
+      - name: Upload App Store screenshots
+        if: matrix.id == 'screenshots' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-store-screenshots
+          path: artifacts/screenshots/*.png
+          if-no-files-found: error
+
+      - name: Upload result bundles
+        if: ${{ !success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.id }}-results-attempt-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
