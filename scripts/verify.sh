@@ -3,20 +3,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4.1}"
 PROJECT=source/frontend/FamilySync.xcodeproj
 ACCEPTANCE_RESULT=artifacts/acceptance/FamilySyncAcceptance.xcresult
 UNIT_RESULT=artifacts/unit/FamilySync.xcresult
-ACCEPTANCE_SIMULATOR="FamilySync Acceptance"
-ACCEPTANCE_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-17
-ACCEPTANCE_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-4
+SCREENSHOT_RESULT=artifacts/screenshots/FamilySyncScreenshots.xcresult
+SCREENSHOT_DIR=artifacts/screenshots
+ARCHIVE_PATH=artifacts/archive/FamilySync.xcarchive
+SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
 FAST_STAGES=(format-check lint build test)
 
 usage() {
-  echo "usage: scripts/verify.sh [format-check|lint|build|test|acceptance]" >&2
+  echo "usage: scripts/verify.sh [format-check|lint|build|test|acceptance|screenshots|archive]" >&2
   exit 2
 }
 
@@ -54,20 +54,37 @@ print(next(d["udid"] for key, ds in devices.items() if key.endswith(runtime) for
   esac
 }
 
-acceptance_simulator_udid() {
+newest_ios_runtime() {
+  xcrun simctl list runtimes available -j | python3 -I -c '
+import json, sys
+runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
+print(max(runtimes, key=lambda r: [int(part) for part in r["version"].split(".")])["identifier"])
+'
+}
+
+simulator_udid() {
   xcrun simctl list devices available -j | python3 -I -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"].get(sys.argv[2], [])
 print(next((d["udid"] for d in devices if d["name"] == sys.argv[1]), ""))
-' "$ACCEPTANCE_SIMULATOR" "$ACCEPTANCE_RUNTIME"
+' "$1" "$2"
 }
 
-acceptance_destination() {
-  [[ -n "${IOS_ACCEPTANCE_DESTINATION:-}" ]] && { echo "$IOS_ACCEPTANCE_DESTINATION"; return; }
-  local udid
-  udid="$(acceptance_simulator_udid)" || return 1
-  [[ -n "$udid" ]] || udid="$(xcrun simctl create "$ACCEPTANCE_SIMULATOR" "$ACCEPTANCE_DEVICE_TYPE" "$ACCEPTANCE_RUNTIME")" || return 1
+# Why: Macs and CI runners carry different simulator runtimes, so rather than a destination
+# pinned to one OS version, each suite uses a simulator of a fixed name on the newest iOS
+# runtime (or IOS_SIM_RUNTIME), created when missing. A non-empty override destination wins.
+simulator_destination() {
+  local override="$1" name="$2" device_type="$3" runtime udid
+  [[ -n "$override" ]] && { echo "$override"; return; }
+  runtime="${IOS_SIM_RUNTIME:-$(newest_ios_runtime)}" || return 1
+  udid="$(simulator_udid "$name" "$runtime")" || return 1
+  [[ -n "$udid" ]] ||
+    udid="$(xcrun simctl create "$name" "com.apple.CoreSimulator.SimDeviceType.$device_type" "$runtime")" || return 1
   echo "platform=iOS Simulator,id=$udid"
+}
+
+unit_destination() {
+  simulator_destination "${IOS_SIM_DESTINATION:-}" "iPhone 17" iPhone-17
 }
 
 # Why: when xcodebuild boots a Shutdown simulator itself, it installs the app before
@@ -114,9 +131,9 @@ keep_failed_bundle() {
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   [[ -d "$bundle" ]] && mv "$bundle" "$dir/failed-$stamp.xcresult" &&
     echo "failed result bundle: $dir/failed-$stamp.xcresult" >&2
-  if [[ "$bundle" == "$ACCEPTANCE_RESULT" ]]; then
+  if [[ "$bundle" != "$UNIT_RESULT" ]]; then
     xcrun simctl spawn "$udid" log show --start "$started" --style compact \
-      --predicate '(process == "FamilySync" AND subsystem != "com.apple.dt.xctest") OR process == "FamilySyncAcceptanceTests-Runner"' \
+      --predicate '(process == "FamilySync" AND subsystem != "com.apple.dt.xctest") OR process ENDSWITH "-Runner"' \
       >"$dir/failed-$stamp.log" 2>&1
     echo "simulator log: $dir/failed-$stamp.log" >&2
   fi
@@ -145,18 +162,64 @@ run_tests_on_simulator() {
 
 ios_acceptance() {
   local dest
-  dest="$(acceptance_destination)" || return 1
+  dest="$(simulator_destination "${IOS_ACCEPTANCE_DESTINATION:-}" "FamilySync Acceptance" iPhone-17)" || return 1
   run_tests_on_simulator FamilySyncAcceptance "$ACCEPTANCE_RESULT" "$dest"
 }
 
+# Why: App Store screenshots show the status bar, so it is pinned to Apple's marketing values
+# rather than whatever the clock and battery happen to read during the run.
+ios_screenshots() {
+  local dest udid
+  dest="$(simulator_destination "${IOS_SCREENSHOT_DESTINATION:-}" "FamilySync Screenshots" "$SCREENSHOT_DEVICE_TYPE")" || return 1
+  udid="$(destination_udid "$dest")" || return 1
+  boot_simulator "$udid" &&
+    xcrun simctl status_bar "$udid" override --time 9:41 --batteryState discharging --batteryLevel 100 \
+      --cellularMode active --cellularBars 4 --wifiBars 3 || return 1
+  rm -rf "$SCREENSHOT_DIR"/*.png
+  run_tests_on_simulator FamilySyncScreenshots "$SCREENSHOT_RESULT" "$dest" && export_screenshots
+}
+
+# Why: xcresulttool exports attachments under generated file names; its manifest maps each
+# back to the name the journey gave it ("NN-<screen>"), which is what the PNGs are renamed to.
+# XCTest adds attachments of its own (a final screenshot, an element tree); those are dropped.
+export_screenshots() {
+  local exported="$SCREENSHOT_DIR/exported"
+  rm -rf "$exported"
+  xcrun xcresulttool export attachments --path "$SCREENSHOT_RESULT" --output-path "$exported" >/dev/null || return 1
+  python3 -I -c '
+import json, os, re, sys
+exported, target = sys.argv[1], sys.argv[2]
+pngs = []
+for test in json.load(open(os.path.join(exported, "manifest.json"))):
+    for attachment in test["attachments"]:
+        named = re.match(r"(\d\d-[a-z-]+)_.*\.png$", attachment["suggestedHumanReadableName"])
+        if not named: continue
+        png = os.path.join(target, named.group(1) + ".png")
+        os.rename(os.path.join(exported, attachment["exportedFileName"]), png)
+        pngs.append(png)
+print("\n".join(sorted(pngs)) or sys.exit("no screenshots in " + sys.argv[1]))
+' "$exported" "$SCREENSHOT_DIR" && rm -rf "$exported"
+}
+
+ios_archive() {
+  rm -rf "$ARCHIVE_PATH"
+  generate_project && xcodebuild_pretty archive -project "$PROJECT" -scheme FamilySync -configuration Release \
+    -destination generic/platform=iOS -archivePath "$ARCHIVE_PATH" -derivedDataPath DerivedData/Archive \
+    CODE_SIGNING_ALLOWED=NO
+}
+
 ios_stage() {
+  local dest
   case "$1" in
     format-check) swiftformat --lint source/frontend ;;
     lint) swiftlint lint --strict ;;
-    build) generate_project && xcodebuild_pretty build -project "$PROJECT" -scheme FamilySync -destination "$DEST" \
-      -derivedDataPath DerivedData/FamilySync ;;
-    test) run_tests_on_simulator FamilySync "$UNIT_RESULT" "$DEST" ;;
+    build) dest="$(unit_destination)" && generate_project &&
+      xcodebuild_pretty build -project "$PROJECT" -scheme FamilySync -destination "$dest" \
+        -derivedDataPath DerivedData/FamilySync ;;
+    test) dest="$(unit_destination)" && run_tests_on_simulator FamilySync "$UNIT_RESULT" "$dest" ;;
     acceptance) ios_acceptance ;;
+    screenshots) ios_screenshots ;;
+    archive) ios_archive ;;
   esac
 }
 
@@ -172,7 +235,7 @@ run_stage() {
 
 case "${1:-}" in
   "") stages=("${FAST_STAGES[@]}") ;;
-  format-check | lint | build | test | acceptance) stages=("$1") ;;
+  format-check | lint | build | test | acceptance | screenshots | archive) stages=("$1") ;;
   *) usage ;;
 esac
 

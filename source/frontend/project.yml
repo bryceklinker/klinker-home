@@ -46,6 +46,20 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         TEST_TARGET_NAME: FamilySync
         PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync.acceptancetests
+  FamilySyncScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [FamilySyncScreenshots, FamilySyncAcceptanceTests/Support]
+    dependencies:
+      - target: FamilySync
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_TEAM: 8WPTB2Y46J
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: FamilySync
+        PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync.screenshots
 schemes:
   FamilySync:
     build:
@@ -59,3 +73,9 @@ schemes:
         FamilySync: all
     test:
       targets: [FamilySyncAcceptanceTests]
+  FamilySyncScreenshots:
+    build:
+      targets:
+        FamilySync: all
+    test:
+      targets: [FamilySyncScreenshots]
