@@ -54,6 +54,11 @@ jobs:
       XCODE_VERSION: "27.0"
       XCODE_APP: /Applications/Xcode_27.0.app
       IOS_SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
+      # Why: on this image a simulator created during the job spends its first half hour
+      # finishing first boot (one app install took 25 minutes), so the UI suites use the
+      # image's preinstalled simulators instead. iPhone 18 Pro Max is the image's 6.9" iPhone.
+      IOS_ACCEPTANCE_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=27.0
+      IOS_SCREENSHOT_DESTINATION: platform=iOS Simulator,name=iPhone 18 Pro Max,OS=27.0
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
