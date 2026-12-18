@@ -50,15 +50,17 @@ jobs:
           - name: App Store screenshots
             id: screenshots
             stage: screenshots
+    # Why: Xcode 27.2 with its own iOS 27.2 runtime. With Xcode 27.0 and the image's iOS 27.0
+    # runtime, simulator installs and UI test bootstraps hung in two runs of three.
     env:
-      XCODE_VERSION: "27.0"
-      XCODE_APP: /Applications/Xcode_27.0.app
-      IOS_SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
+      XCODE_VERSION: "27.2"
+      XCODE_APP: /Applications/Xcode_27.2.app
+      IOS_SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
       # Why: on this image a simulator created during the job spends its first half hour
       # finishing first boot (one app install took 25 minutes), so the UI suites use the
       # image's preinstalled simulators instead. iPhone 18 Pro Max is the image's 6.9" iPhone.
-      IOS_ACCEPTANCE_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=27.0
-      IOS_SCREENSHOT_DESTINATION: platform=iOS Simulator,name=iPhone 18 Pro Max,OS=27.0
+      IOS_ACCEPTANCE_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=27.2
+      IOS_SCREENSHOT_DESTINATION: platform=iOS Simulator,name=iPhone 18 Pro Max,OS=27.2
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
