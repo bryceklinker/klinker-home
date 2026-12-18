@@ -4,7 +4,6 @@ import type { WebSocketEventMap } from "@mswjs/interceptors/WebSocket";
 import type { RequestHandler } from "msw";
 import { AsyncHandlersController } from "msw/node";
 import { InterceptorSource, defineNetwork } from "msw/experimental";
-import { afterAll, afterEach, beforeAll } from "bun:test";
 
 /**
  * msw/node's setupServer() hardcodes a Node interceptor preset that includes
@@ -43,9 +42,10 @@ function setupServerForBun(...initialHandlers: RequestHandler[]) {
     sources: [new InterceptorSource({ interceptors: [createBrowserFetchInterceptor()] })],
     handlers: handlersController,
     context: { quiet: true },
-    // Several tests (e.g. app.test.ts) intentionally hit a real local server
-    // with no registered mock handler -- that's expected passthrough, not a
-    // miss worth warning about on every request.
+    // Tests that hit a real local server (e.g. an apps/api Server under
+    // test) intentionally produce requests with no registered mock handler
+    // -- that's expected passthrough, not a miss worth warning about on
+    // every request.
     onUnhandledFrame: "bypass",
   });
   return {
@@ -57,7 +57,3 @@ function setupServerForBun(...initialHandlers: RequestHandler[]) {
 }
 
 export const server = setupServerForBun();
-
-beforeAll(() => server.listen());
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());

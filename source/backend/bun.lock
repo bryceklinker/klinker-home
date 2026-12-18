@@ -23,6 +23,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@family-sync/testing-http": "workspace:*",
         "jose": "^5.9.6",
       },
     },
@@ -35,9 +36,8 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@mswjs/interceptors": "^0.45.15",
+        "@family-sync/testing-http": "workspace:*",
         "@types/bun": "^1.1.14",
-        "msw": "^3.0.10",
         "typescript": "^5.7.2",
       },
     },
@@ -46,6 +46,19 @@
       "version": "0.1.0",
       "dependencies": {
         "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.1.14",
+        "typescript": "^5.7.2",
+      },
+    },
+    "packages/testing-http": {
+      "name": "@family-sync/testing-http",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mswjs/interceptors": "^0.45.15",
+        "jose": "^5.9.6",
+        "msw": "^3.0.10",
       },
       "devDependencies": {
         "@types/bun": "^1.1.14",
@@ -81,6 +94,8 @@
     "@family-sync/core": ["@family-sync/core@workspace:packages/core"],
 
     "@family-sync/models": ["@family-sync/models@workspace:packages/models"],
+
+    "@family-sync/testing-http": ["@family-sync/testing-http@workspace:packages/testing-http"],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 

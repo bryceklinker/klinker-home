@@ -19,6 +19,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@family-sync/testing-http": "workspace:*",
     "jose": "^5.9.6"
   }
 }
