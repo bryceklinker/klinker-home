@@ -2,10 +2,10 @@
 
 > **Related feature(s):** none directly — this is a handoff/process doc spanning all features.
 
-This repo currently contains design/architecture docs only — no app code,
-no CI, no backend, no infrastructure. All of that is deliberately deferred
-to implementation on other machines/environments as needed. This doc is
-the handoff checklist.
+This repo holds the design/architecture docs, the increment 1 iOS app
+(`source/frontend/`) and its CI (`.github/workflows/frontend-ci.yaml`). The
+backend and infrastructure are still deferred to implementation on other
+machines/environments as needed. This doc is the handoff checklist.
 
 ## Prerequisites
 - **iOS**: Xcode (current stable) on a macOS machine, with an Apple
@@ -34,13 +34,12 @@ something executed in this session):
    Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
    plus the `/auth/signin` endpoint itself (auth-design.md) — deployable
    and testable with a real Apple ID before wiring the client to it.
-3. **Verification CI**: now that both stacks exist, write `scripts/verify.sh`
-   (see "Verification" below) and one GitHub Actions workflow on a single
-   `macos-latest` runner (it has Xcode already, and can run Bun too) that
-   installs Bun and calls `scripts/verify.sh` with no argument as the
-   required Lane 2 check on every PR — one workflow, one command, both
-   stacks, rather than a separate iOS workflow and a separate backend
-   workflow.
+3. **Verification CI**: the iOS half exists as
+   `.github/workflows/frontend-ci.yaml` (see "Frontend CI" below), which
+   calls `scripts/verify.sh` stages and never re-implements them in YAML.
+   When the backend exists, its `scripts/verify.sh` half needs a CI home
+   too; whether that is a job in this workflow or a workflow of its own is
+   not decided yet.
 4. **Infra deploy CI**: the Pulumi preview/up workflow and the
    allowlist-publish workflow (infrastructure-design.md, auth-design.md)
    — a different concern from verification (it touches real Azure
@@ -88,6 +87,8 @@ scripts/verify.sh lint         # just lint, both stacks
 scripts/verify.sh build        # just build, both stacks
 scripts/verify.sh test         # just the unit suite, both stacks
 scripts/verify.sh acceptance   # the slow outer-loop suite only (never part of the no-argument run)
+scripts/verify.sh screenshots  # App Store screenshots into artifacts/screenshots/ (never part of the no-argument run)
+scripts/verify.sh archive      # unsigned Release archive for generic/platform=iOS (never part of the no-argument run)
 ```
 
 One script with a subcommand, not four near-duplicate scripts — per
@@ -99,10 +100,15 @@ What each stage does, per stack:
 - **iOS** (only if `xcodebuild` is actually available — i.e. running on
   macOS with Xcode): `swiftformat --lint source/frontend`, `swiftlint`,
   `xcodebuild build`, `xcodebuild test`, after regenerating the project
-  from `source/frontend/project.yml` with XcodeGen. Unit tests run on the
-  "iPhone 17" simulator (`IOS_SIM_DESTINATION`); `acceptance` runs on its
-  own "FamilySync Acceptance" simulator (`IOS_ACCEPTANCE_DESTINATION`,
-  created if missing). Every simulator stage boots the simulator fully
+  from `source/frontend/project.yml` with XcodeGen. Each suite uses a
+  simulator of a fixed name on the newest installed iOS runtime
+  (`IOS_SIM_RUNTIME` overrides it; CI pins the runtime that matches its
+  Xcode), created if missing. Build and unit tests run on "iPhone 17"
+  (`IOS_SIM_DESTINATION` overrides), `acceptance` on "FamilySync
+  Acceptance" (`IOS_ACCEPTANCE_DESTINATION`), and `screenshots` on
+  "FamilySync Screenshots", an iPhone 17 Pro Max, the 6.9" size App Store
+  Connect requires (`IOS_SCREENSHOT_DEVICE_TYPE` or
+  `IOS_SCREENSHOT_DESTINATION` override it). Every simulator stage boots the simulator fully
   first and takes a per-simulator lock, so concurrent runs queue instead
   of reinstalling the app under each other; each suite builds into its
   own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
@@ -127,9 +133,52 @@ Lane 2 check calls `scripts/verify.sh` with no argument, and
 `CONTRIBUTING.md`'s definition of done names it directly, so there's one
 thing to run and one thing to point at, not several.
 
+**`screenshots`** runs the `FamilySyncScreenshots` scheme, a separate
+UI-test target so it never slows the acceptance suite. It reuses the
+acceptance `Support/` helpers to seed a realistic family list through the
+UI, and attaches a screenshot of each screen under a stable name:
+`01-todo-list`, `02-add-repeating`, `03-recurring-detail` and
+`04-manage-recurring`. The stage pins the status bar to 9:41 with a full
+battery, then exports those attachments from the result bundle with
+`xcrun xcresulttool export attachments` as
+`artifacts/screenshots/<name>.png` (1320×2868). It fails if none are
+exported.
+
 **Scope note**: `scripts/verify.sh` is itself Lane 2 (`CONTRIBUTING.md`) —
 it executes. The iOS half exists (increment 1); the backend half prints
 "backend: no project yet — skipped" until there is a backend project.
+
+## Frontend CI — `.github/workflows/frontend-ci.yaml`
+Triggers: every pull request, pushes to `main`, and manual dispatch. All
+of them are path-filtered to `source/frontend/**`, `scripts/**`,
+`.swiftlint.yml`, `.swiftformat` and the workflow itself. It runs on
+GitHub's `xcode-27` image. The `macos-26` image tops out at Xcode 26.6,
+and the project is built with Xcode 27.0. Xcode 27.0 is selected
+explicitly through `DEVELOPER_DIR`, with the iOS 27.0 simulator runtime
+(`IOS_SIM_RUNTIME`). A first step fails the job with an error if either is
+missing. xcodegen, swiftlint, swiftformat and xcbeautify come from
+Homebrew.
+
+Four parallel jobs, each one `scripts/verify.sh` call:
+
+| Job | Command | Proves |
+| --- | --- | --- |
+| Fast checks | `scripts/verify.sh` | format-check, lint, build, unit tests (the required Lane 2 check) |
+| Acceptance | `scripts/verify.sh acceptance` | the XCUITest acceptance suite |
+| Release archive | `scripts/verify.sh archive` | the shipping Release configuration archives for devices (unsigned, `CODE_SIGNING_ALLOWED=NO`) |
+| App Store screenshots | `scripts/verify.sh screenshots` | the screenshot journey; PNGs uploaded as the `app-store-screenshots` artifact |
+
+When a job doesn't succeed, its `artifacts/` directory is uploaded as
+`<job>-results-attempt-<n>`: the failed result bundles, plus a simulator
+log slice for the UI suites. A new push cancels the superseded PR run;
+every push to `main` keeps its own run, because a release is cut from a
+commit with a green run. The workflow's token is read-only (`contents: read`).
+
+**Deliberately out of scope:** signing, uploading to App Store Connect,
+and publishing. The archive is unsigned and is not uploaded. The owner
+uploads and submits by hand (`docs/app-store-release/README.md`) until an
+upload job is designed, which needs App Store Connect API credentials as
+secrets.
 
 ## Open questions deferred to the implementer
 - **Cloud provider is decided: Azure**, Container Apps (auth API) + Web

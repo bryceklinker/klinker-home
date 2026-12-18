@@ -34,17 +34,21 @@ commands:
                                                 #   docs/implementation/acceptance-testing-design.md
   lint:         scripts/verify.sh lint
   format_check: scripts/verify.sh format-check
+  screenshots:  scripts/verify.sh screenshots   # App Store screenshots -> artifacts/screenshots/*.png
+  archive:      scripts/verify.sh archive       # unsigned Release archive (CI proves the shipping config builds)
 
 # Increment 1 is local-only: no backend, so the acceptance suite drives the
 # app on a local simulator. Each test gets a fresh on-disk store via the
 # FAMILYSYNC_STORE_URL launch environment variable, so there is nothing to
 # clean up between runs. Acceptance runs on its own simulator, "FamilySync
-# Acceptance" (created by verify.sh if missing), under a per-simulator lock;
-# override with IOS_ACCEPTANCE_DESTINATION. Unit tests/build use "iPhone 17"
+# Acceptance" (created by verify.sh if missing on the newest iOS runtime, or
+# IOS_SIM_RUNTIME), under a per-simulator lock; override with
+# IOS_ACCEPTANCE_DESTINATION. Unit tests/build use "iPhone 17"
 # (IOS_SIM_DESTINATION). Failed runs keep artifacts/acceptance/failed-*.
+# CI: .github/workflows/frontend-ci.yaml.
 acceptance_env:
   project_name: family-sync-local-sim
-  destination:  "FamilySync Acceptance (iPhone 17, iOS 26.4) -- see scripts/verify.sh"
+  destination:  "FamilySync Acceptance (iPhone 17, newest iOS runtime) -- see scripts/verify.sh"
 
 diagnostics:
   artifacts_dir: artifacts/acceptance
