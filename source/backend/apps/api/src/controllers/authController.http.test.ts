@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
 import { StaticAllowlistSource } from "@family-sync/core";
-import { FakeAppleJwksClient } from "../../testing/fakeAppleJwksClient";
+import { createTestAppleKeyPair } from "@family-sync/testing-http";
 import {
   TEST_AUDIENCE,
   TEST_FAMILY_ID,
@@ -38,8 +38,8 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("routes to the real sign-in controller and issues a relay token for an allowed, validly signed identity token", async () => {
-    handle = startTestServer();
-    const identityToken = await handle.deps.jwksClient.signToken(
+    handle = await startTestServer();
+    const identityToken = await handle.deps.signToken(
       appleClaimsFor("member@icloud.com"),
     );
 
@@ -54,12 +54,12 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("passes each request's own body through intact, independent of prior requests", async () => {
-    handle = startTestServer();
-    const firstToken = await handle.deps.jwksClient.signToken({
+    handle = await startTestServer();
+    const firstToken = await handle.deps.signToken({
       ...appleClaimsFor("member@icloud.com"),
       sub: "apple-sub-first",
     });
-    const secondToken = await handle.deps.jwksClient.signToken({
+    const secondToken = await handle.deps.signToken({
       ...appleClaimsFor("member@icloud.com"),
       sub: "apple-sub-second",
     });
@@ -82,8 +82,8 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body for an email not on the allowlist", async () => {
-    handle = startTestServer({ allowlistSource: new StaticAllowlistSource("") });
-    const identityToken = await handle.deps.jwksClient.signToken(
+    handle = await startTestServer({ allowlistSource: new StaticAllowlistSource("") });
+    const identityToken = await handle.deps.signToken(
       appleClaimsFor("member@icloud.com"),
     );
 
@@ -94,9 +94,12 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body for an identity token with an invalid signature", async () => {
-    handle = startTestServer();
-    const wrongKeyJwksClient = new FakeAppleJwksClient();
-    const identityToken = await wrongKeyJwksClient.signToken(
+    handle = await startTestServer();
+    // A second, different key pair -- never mock-served. The real
+    // AppleJwksHttpClient still fetches the (mocked) first key pair's JWKS,
+    // so real jose verification genuinely fails against this mismatched key.
+    const wrongKeyPair = await createTestAppleKeyPair();
+    const identityToken = await wrongKeyPair.signToken(
       appleClaimsFor("member@icloud.com"),
     );
 
@@ -107,7 +110,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body when the identityToken field is missing", async () => {
-    handle = startTestServer();
+    handle = await startTestServer();
 
     const response = await postSignIn(handle.baseUrl, {});
 
@@ -116,7 +119,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body when the identityToken field is not a string", async () => {
-    handle = startTestServer();
+    handle = await startTestServer();
 
     const response = await postSignIn(handle.baseUrl, { identityToken: 12345 });
 
@@ -125,7 +128,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body for a malformed JSON body", async () => {
-    handle = startTestServer();
+    handle = await startTestServer();
 
     const response = await fetch(`${handle.baseUrl}/auth/sign-in`, {
       method: "POST",

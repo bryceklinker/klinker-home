@@ -7,3 +7,4 @@ export type { AppleJwksClient } from "./ports/AppleJwksClient";
 export type { SigningKeyProvider } from "./ports/SigningKeyProvider";
 export { StaticAllowlistSource } from "./adapters/staticAllowlistSource";
 export { StaticSigningKeyProvider } from "./adapters/staticSigningKeyProvider";
+export { AppleJwksHttpClient } from "./adapters/appleJwksHttpClient";

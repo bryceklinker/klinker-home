@@ -12,10 +12,10 @@ export type TestServerHandle = {
   stop: () => Promise<void>;
 };
 
-export function startTestServer(
+export async function startTestServer(
   overrides: TestSignInDependenciesOverrides = {},
-): TestServerHandle {
-  const deps = createTestSignInDependencies(overrides);
+): Promise<TestServerHandle> {
+  const deps = await createTestSignInDependencies(overrides);
   const server = new Server(deps);
   server.listen(0);
 

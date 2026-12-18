@@ -5,8 +5,8 @@ import { Server } from "./server";
 describe("Server", () => {
   let server: Server;
 
-  beforeEach(() => {
-    server = new Server(createTestSignInDependencies());
+  beforeEach(async () => {
+    server = new Server(await createTestSignInDependencies());
   });
 
   afterEach(async () => {

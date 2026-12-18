@@ -16,6 +16,13 @@ COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/models/package.json packages/models/package.json
+# testing-http is a devDependency-only package (apps/api and
+# packages/core's test suites depend on it for Bun-compatible MSW
+# mocking) -- it never ships in the runtime image, but `bun install`
+# still needs its package.json on disk to resolve the workspace graph
+# a pruned checkout must keep every workspace its remaining workspaces
+# depend on, even ones whose actual code is never copied below.
+COPY packages/testing-http/package.json packages/testing-http/package.json
 RUN bun install --frozen-lockfile
 
 # Full workspace source: apps/api's entrypoint pulls packages/core and
