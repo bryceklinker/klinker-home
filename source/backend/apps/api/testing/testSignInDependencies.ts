@@ -1,25 +1,26 @@
-import type { SignInDependencies } from "@family-sync/core";
-import { FakeAllowlistSource } from "./fakeAllowlistSource";
+import { StaticAllowlistSource, StaticSigningKeyProvider } from "@family-sync/core";
+import type {
+  AllowlistSource,
+  SignInDependencies,
+  SigningKeyProvider,
+} from "@family-sync/core";
 import { FakeAppleJwksClient } from "./fakeAppleJwksClient";
-import { FakeSigningKeyProvider } from "./fakeSigningKeyProvider";
 
 export const TEST_ISSUER = "https://appleid.apple.com";
 export const TEST_AUDIENCE = "com.example.family-sync";
 export const TEST_FAMILY_ID = "family-1";
 export const TEST_TOKEN_TTL_SECONDS = 3600;
 
-const DEFAULT_ALLOWED_EMAILS = ["member@icloud.com"];
-const DEFAULT_SIGNING_KEY = new TextEncoder().encode("test-relay-signing-key");
+const DEFAULT_ALLOWED_EMAIL = "member@icloud.com";
+const DEFAULT_SIGNING_KEY = "test-relay-signing-key";
 
 export type TestSignInDependencies = SignInDependencies & {
-  allowlistSource: FakeAllowlistSource;
-  signingKeyProvider: FakeSigningKeyProvider;
   jwksClient: FakeAppleJwksClient;
 };
 
 export type TestSignInDependenciesOverrides = {
-  allowlistSource?: FakeAllowlistSource;
-  signingKeyProvider?: FakeSigningKeyProvider;
+  allowlistSource?: AllowlistSource;
+  signingKeyProvider?: SigningKeyProvider;
   jwksClient?: FakeAppleJwksClient;
 };
 
@@ -29,9 +30,9 @@ export function createTestSignInDependencies(
   return {
     jwksClient: overrides.jwksClient ?? new FakeAppleJwksClient(),
     allowlistSource:
-      overrides.allowlistSource ?? new FakeAllowlistSource(DEFAULT_ALLOWED_EMAILS),
+      overrides.allowlistSource ?? new StaticAllowlistSource(DEFAULT_ALLOWED_EMAIL),
     signingKeyProvider:
-      overrides.signingKeyProvider ?? new FakeSigningKeyProvider(DEFAULT_SIGNING_KEY),
+      overrides.signingKeyProvider ?? new StaticSigningKeyProvider(DEFAULT_SIGNING_KEY),
     issuer: TEST_ISSUER,
     audience: TEST_AUDIENCE,
     familyId: TEST_FAMILY_ID,

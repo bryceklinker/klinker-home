@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
-import { FakeAllowlistSource } from "../../testing/fakeAllowlistSource";
+import { StaticAllowlistSource } from "@family-sync/core";
 import { FakeAppleJwksClient } from "../../testing/fakeAppleJwksClient";
 import {
   TEST_AUDIENCE,
@@ -51,7 +51,6 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
     const { payload: relayClaims } = await jwtVerify(payload.relayToken, signingKey);
     expect(relayClaims.sub).toBe("apple-sub-123");
     expect(relayClaims["familyId"]).toBe(TEST_FAMILY_ID);
-    expect(handle.deps.allowlistSource.calls).toEqual(["member@icloud.com"]);
   });
 
   it("passes each request's own body through intact, independent of prior requests", async () => {
@@ -83,7 +82,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   });
 
   it("returns a generic 403 with an empty body for an email not on the allowlist", async () => {
-    handle = startTestServer({ allowlistSource: new FakeAllowlistSource([]) });
+    handle = startTestServer({ allowlistSource: new StaticAllowlistSource("") });
     const identityToken = await handle.deps.jwksClient.signToken(
       appleClaimsFor("member@icloud.com"),
     );
