@@ -89,8 +89,13 @@ Notably, there is **no server-side state to reset between runs at all** —
 a direct, pleasant consequence of the relay's own no-persistence design
 (`sync-protocol-design.md`): there's simply nothing stored to clean up.
 The only state that can leak between runs is **local** (each simulator's
-on-device store), handled the ordinary way — erase simulator content
-before each run.
+on-device store). Increment 1 (local-only, no backend yet) handles it
+per test instead of per run: each XCUITest launches the app with
+`FAMILYSYNC_STORE_URL` pointing at a fresh store file, on a dedicated
+"FamilySync Acceptance" simulator that nothing else installs onto (see
+`implementation-guidance.md`'s verify contract). Run the suite with the
+Mac awake: a host that sleeps mid-run produces "Timed out while
+synthesizing event" failures that are not app defects.
 
 ## Environment: the persistent `dev` stack
 Acceptance tests run against the `dev` Pulumi stack already planned

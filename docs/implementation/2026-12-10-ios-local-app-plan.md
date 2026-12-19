@@ -28,7 +28,7 @@
   - **Add:** `titleField`, `schedulePicker` (segments "One-off" / "Repeats"), `unitPicker`, `intervalStepper`, `startDatePicker`, `addButton`.
   - **Detail:** `detailTitleField`, `doneToggle`, `deleteButton`, `nextOccurrence`, `templateTitleField`, `pauseToggle`, `removeTemplateButton`, `changesApplyFootnote`.
   - **Manage:** `templateRow.<title>`, `templateStatus.<title>`.
-- Simulator destination: `platform=iOS Simulator,name=iPhone 17,OS=26.4`, overridable with the `IOS_SIM_DESTINATION` environment variable.
+- Simulator destination: `platform=iOS Simulator,name=iPhone 17,OS=26.4.1`, overridable with the `IOS_SIM_DESTINATION` environment variable.
 
 ## Review Focus
 
@@ -66,12 +66,12 @@
 ## File Structure
 
 ```
-.gitignore                      # + ios/*.xcodeproj, DerivedData, .build
+.gitignore                      # + source/frontend/*.xcodeproj, DerivedData, .build
 .swiftlint.yml  .swiftformat
 .craft-code.yml                 # commands.* -> scripts/verify.sh
 scripts/verify.sh
-ios/project.yml                 # XcodeGen
-ios/FamilySync/
+source/frontend/project.yml                 # XcodeGen
+source/frontend/FamilySync/
   FamilySyncApp.swift           # @main, builds AppContext, scenePhase/midnight hooks
   App/
     AppContext.swift            # store + peerId + clock + timeZone; today, stamp
@@ -96,7 +96,7 @@ ios/FamilySync/
             AddTodoView.swift  TodoDetailView.swift  ScheduleLabel.swift
     Recurring/  RecurringTemplatesModel.swift  ManageRecurringView.swift
                 TemplateEditorSection.swift
-ios/FamilySyncTests/
+source/frontend/FamilySyncTests/
   Domain/  CalendarDayTests  RecurrencePeriodTests  InstanceIDTests  TodoTitleTests
            RolloverTests  TemplateEditTests  VisibleTodosTests
   Persistence/  SwiftDataTodoStoreTests
@@ -109,7 +109,7 @@ ios/FamilySyncTests/
 ### Task 1: Branch, project scaffold, tooling, `verify.sh`
 
 **Files:**
-- Create: `ios/project.yml`, `ios/FamilySync/FamilySyncApp.swift` (placeholder `Text("Family Sync")`), `ios/FamilySyncTests/SmokeTests.swift`, `.swiftlint.yml`, `.swiftformat`, `scripts/verify.sh`
+- Create: `source/frontend/project.yml`, `source/frontend/FamilySync/FamilySyncApp.swift` (placeholder `Text("Family Sync")`), `source/frontend/FamilySyncTests/SmokeTests.swift`, `.swiftlint.yml`, `.swiftformat`, `scripts/verify.sh`
 - Modify: `.gitignore` (create if absent), `.craft-code.yml` (uncomment/fill `commands`)
 
 **Interfaces:**
@@ -119,7 +119,7 @@ ios/FamilySyncTests/
   Run: `brew install swiftlint swiftformat`
   Expected: `swiftlint version` and `swiftformat --version` both print a version.
 
-- [ ] **Step 2: Write `ios/project.yml`**
+- [ ] **Step 2: Write `source/frontend/project.yml`**
   - `name: FamilySync`, `options.deploymentTarget.iOS: "26.0"`.
   - Target `FamilySync` (`application`, sources `FamilySync`), with settings:
     - `PRODUCT_BUNDLE_IDENTIFIER: com.klinker.familysync`
@@ -142,7 +142,7 @@ ios/FamilySyncTests/
 
 - [ ] **Step 4: Lint/format configs**
   - `.swiftlint.yml`:
-    - `included: [ios]`
+    - `included: [source/frontend]`
     - `function_body_length: {warning: 20, error: 40}`
     - `cyclomatic_complexity: {warning: 10}`
     - `nesting: {type_level: 3, function_level: 3}`
@@ -153,11 +153,11 @@ ios/FamilySyncTests/
 - [ ] **Step 5: Write `scripts/verify.sh`** (bash, `set -euo pipefail`, executable)
   - Stages are `format-check lint build test`. No argument runs all four in order; an unknown argument exits 2 with usage.
   - **iOS stage:** if `command -v xcodebuild` is missing, print `iOS: xcodebuild not found — skipped` and continue. Otherwise, per stage:
-    - `format-check` → `swiftformat --lint ios`
+    - `format-check` → `swiftformat --lint source/frontend`
     - `lint` → `swiftlint lint --strict`
-    - `build` → `(cd ios && xcodegen generate) && xcodebuild -project ios/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
+    - `build` → `(cd source/frontend && xcodegen generate) && xcodebuild -project source/frontend/FamilySync.xcodeproj -scheme FamilySync -destination "$DEST" build`
     - `test` → the same, with `test`
-  - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
+  - `DEST="${IOS_SIM_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.4.1}"`. Pipe xcodebuild through `xcbeautify` if installed, otherwise `-quiet`.
   - **`acceptance` stage** (not part of the no-argument run, which stays fast; run explicitly and in CI):
     - `xcodegen generate`
     - `rm -rf artifacts/acceptance`
@@ -167,7 +167,7 @@ ios/FamilySyncTests/
   - The exit code is non-zero if any stage that ran failed.
 
 - [ ] **Step 6: `.gitignore` + `.craft-code.yml`**
-  - `.gitignore`: add `ios/*.xcodeproj/`, `DerivedData/`, `.build/`, `*.xcuserstate`.
+  - `.gitignore`: add `source/frontend/*.xcodeproj/`, `DerivedData/`, `.build/`, `*.xcuserstate`.
   - `.gitignore`: also add `artifacts/`.
   - `.craft-code.yml`:
     - `commands`: set `build`, `test`, `lint`, `format_check` and `acceptance` to `scripts/verify.sh <stage>`
@@ -198,8 +198,8 @@ ios/FamilySyncTests/
 ### Task 1b: Acceptance tests — written first, seen failing
 
 **Files:**
-- Create: `ios/FamilySyncAcceptanceTests/TodoListAcceptanceTests.swift` (A1), `TodoDetailAcceptanceTests.swift` (A2), `ManageRecurringAcceptanceTests.swift` (A3)
-- Create: `ios/FamilySyncAcceptanceTests/Support/Screens.swift`. These are thin helpers over the identifiers in Global Constraints:
+- Create: `source/frontend/FamilySyncAcceptanceTests/TodoListAcceptanceTests.swift` (A1), `TodoDetailAcceptanceTests.swift` (A2), `ManageRecurringAcceptanceTests.swift` (A3)
+- Create: `source/frontend/FamilySyncAcceptanceTests/Support/Screens.swift`. These are thin helpers over the identifiers in Global Constraints:
   - `addOneOff(_ title: String)`
   - `addRecurring(_ title: String, unit: String = "Week", interval: Int = 1)`, which leaves the start date at today
   - `row(_ title: String) -> XCUIElement`, `toggle(_:)`, `schedule(_:)`
@@ -246,8 +246,8 @@ ios/FamilySyncTests/
 ### Task 2: `CalendarDay`, `RecurrenceRule`, period math
 
 **Files:**
-- Create: `ios/FamilySync/Domain/CalendarDay.swift`, `ios/FamilySync/Domain/RecurrenceRule.swift`, `ios/FamilySyncTests/Support/Fixtures.swift`
-- Test: `ios/FamilySyncTests/Domain/CalendarDayTests.swift`, `ios/FamilySyncTests/Domain/RecurrencePeriodTests.swift`
+- Create: `source/frontend/FamilySync/Domain/CalendarDay.swift`, `source/frontend/FamilySync/Domain/RecurrenceRule.swift`, `source/frontend/FamilySyncTests/Support/Fixtures.swift`
+- Test: `source/frontend/FamilySyncTests/Domain/CalendarDayTests.swift`, `source/frontend/FamilySyncTests/Domain/RecurrencePeriodTests.swift`
 
 **Interfaces:**
 - Produces:
@@ -722,7 +722,7 @@ return Period(start: anchor.adding(rule, times: n), end: anchor.adding(rule, tim
   - all acceptance tests pass
 
 - [ ] **Step 2: Physical device build**
-  Run: `xcodebuild -project ios/FamilySync.xcodeproj -scheme FamilySync -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
+  Run: `xcodebuild -project source/frontend/FamilySync.xcodeproj -scheme FamilySync -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
   Expected: `** BUILD SUCCEEDED **`, signed with team `8WPTB2Y46J`. If provisioning needs an interactive Xcode sign-in, stop and ask Bryce to open the project in Xcode once and select his phone.
 
 - [ ] **Step 3: Commit docs, push, open PR**
