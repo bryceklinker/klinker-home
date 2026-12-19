@@ -1,0 +1,42 @@
+name: Backend CI
+
+on:
+  pull_request:
+    paths:
+      - "source/backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+defaults:
+  run:
+    working-directory: source/backend
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run --filter '*' lint
+
+      - name: Format check
+        run: bun run --filter '*' format:check
+
+      - name: Typecheck
+        run: bun run --filter '*' typecheck
+
+      - name: Test
+        run: bun run --filter '*' test
+
+      - name: Build
+        run: bun run --filter '*' build
+
+      - name: Docker build
+        run: docker build -f apps/api/Dockerfile -t auth-api:ci .
