@@ -152,12 +152,17 @@ it executes. The iOS half exists (increment 1); the backend half prints
 Triggers: every pull request, pushes to `main`, and manual dispatch. All
 of them are path-filtered to `source/frontend/**`, `scripts/**`,
 `.swiftlint.yml`, `.swiftformat` and the workflow itself. It runs on
-GitHub's `xcode-27` image. The `macos-26` image tops out at Xcode 26.6,
-and the project is built with Xcode 27.0. Xcode 27.0 is selected
-explicitly with `xcode-select`, with the iOS 27.0 simulator runtime
-(`IOS_SIM_RUNTIME`). A first step fails the job with an error if either is
-missing. xcodegen, swiftlint, swiftformat and xcbeautify come from
-Homebrew.
+GitHub's `xcode-27` image, because the `macos-26` image tops out at Xcode
+26.6. Xcode 27.2 is selected explicitly with `xcode-select`, and the
+simulators run on its own iOS 27.2 runtime (`IOS_SIM_RUNTIME`). A first
+step fails the job with an error if either is missing. Locally the
+project is built with Xcode 27.0; on the runner, Xcode 27.0 with the
+image's iOS 27.0 runtime hung on simulator app installs and UI-test
+bootstraps. The UI suites use the image's preinstalled simulators: "iPhone
+17" for acceptance and "iPhone 18 Pro Max" (6.9", 1320×2868) for
+screenshots (`IOS_ACCEPTANCE_DESTINATION`, `IOS_SCREENSHOT_DESTINATION`).
+A simulator created during the job took about 25 minutes to install the
+app. xcodegen, swiftlint, swiftformat and xcbeautify come from Homebrew.
 
 Four parallel jobs, each one `scripts/verify.sh` call:
 

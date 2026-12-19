@@ -20,12 +20,18 @@ usage() {
   exit 2
 }
 
+# Why: xcodebuild writes "IDELaunchParametersSnapshot: ... no debugger version" to stderr on
+# every app launch, which xcbeautify never sees; dropping it keeps progress and failures readable.
 xcodebuild_pretty() {
   if command -v xcbeautify >/dev/null; then
-    xcodebuild "$@" | xcbeautify
+    xcodebuild "$@" 2> >(drop_launch_noise) | xcbeautify
   else
-    xcodebuild -quiet "$@"
+    xcodebuild -quiet "$@" 2> >(drop_launch_noise)
   fi
+}
+
+drop_launch_noise() {
+  grep -v --line-buffered IDELaunchParametersSnapshot >&2 || true
 }
 
 # Why: concurrent runs in one worktree would both rewrite FamilySync.xcodeproj (xcodegen
