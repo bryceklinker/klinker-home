@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   verify:
-    name: ${{ matrix.name }}
+    name: Frontend CI
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
