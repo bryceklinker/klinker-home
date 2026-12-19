@@ -9,6 +9,7 @@ export type TestServerHandle = {
   server: Server;
   deps: TestSignInDependencies;
   baseUrl: string;
+  client: (path: string, init?: RequestInit) => Promise<Response>;
   stop: () => Promise<void>;
 };
 
@@ -23,6 +24,7 @@ export async function startTestServer(
     server,
     deps,
     baseUrl: server.baseUrl,
+    client: (path, init) => fetch(`${server.baseUrl}${path}`, init),
     stop: () => server.stop(true),
   };
 }

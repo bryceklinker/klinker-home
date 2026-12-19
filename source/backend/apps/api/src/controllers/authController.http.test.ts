@@ -22,8 +22,8 @@ function appleClaimsFor(email: string) {
   };
 }
 
-function postSignIn(baseUrl: string, body: unknown): Promise<Response> {
-  return fetch(`${baseUrl}/auth/sign-in`, {
+function postSignIn(handle: TestServerHandle, body: unknown): Promise<Response> {
+  return handle.client("/auth/sign-in", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -43,7 +43,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignIn(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle, { identityToken });
 
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { relayToken: string; expiresAt: string };
@@ -65,8 +65,8 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
     });
     const signingKey = await handle.deps.signingKeyProvider.getSigningKey();
 
-    const firstResponse = await postSignIn(handle.baseUrl, { identityToken: firstToken });
-    const secondResponse = await postSignIn(handle.baseUrl, {
+    const firstResponse = await postSignIn(handle, { identityToken: firstToken });
+    const secondResponse = await postSignIn(handle, {
       identityToken: secondToken,
     });
 
@@ -87,7 +87,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignIn(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle, { identityToken });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -103,7 +103,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
       appleClaimsFor("member@icloud.com"),
     );
 
-    const response = await postSignIn(handle.baseUrl, { identityToken });
+    const response = await postSignIn(handle, { identityToken });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -112,7 +112,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body when the identityToken field is missing", async () => {
     handle = await startTestServer();
 
-    const response = await postSignIn(handle.baseUrl, {});
+    const response = await postSignIn(handle, {});
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -121,7 +121,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body when the identityToken field is not a string", async () => {
     handle = await startTestServer();
 
-    const response = await postSignIn(handle.baseUrl, { identityToken: 12345 });
+    const response = await postSignIn(handle, { identityToken: 12345 });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("");
@@ -130,7 +130,7 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
   it("returns a generic 403 with an empty body for a malformed JSON body", async () => {
     handle = await startTestServer();
 
-    const response = await fetch(`${handle.baseUrl}/auth/sign-in`, {
+    const response = await handle.client("/auth/sign-in", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "not json",
