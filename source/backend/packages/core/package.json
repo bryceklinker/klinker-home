@@ -1,0 +1,23 @@
+{
+  "name": "@family-sync/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "bun test",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cache-manager": "^7.2.9",
+    "jose": "^5.9.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@family-sync/testing-http": "workspace:*",
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.2"
+  }
+}

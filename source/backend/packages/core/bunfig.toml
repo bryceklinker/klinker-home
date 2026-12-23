@@ -1,0 +1,2 @@
+[test]
+preload = ["@family-sync/testing-http/testSetup"]
