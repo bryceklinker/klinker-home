@@ -63,9 +63,9 @@ migrations** — later increments may require deleting and reinstalling.
   interpreting what the user picks.
 
 ## How it's built (Claude's calls — check these)
-- **Project generation:** XcodeGen (`ios/project.yml`); the generated
+- **Project generation:** XcodeGen (`source/frontend/project.yml`); the generated
   `.xcodeproj` is gitignored. Layout per `ios-app-design.md`'s "Suggested
-  project layout" under `ios/`.
+  project layout" under `source/frontend/`.
 - **Persistence:** SwiftData, behind the `TodoStore` protocol. SwiftData
   `@Model` classes live only in `Persistence/` and map to/from the plain
   `Domain` structs.
@@ -158,6 +158,13 @@ Fix used here (matches Bryce's "new IDs, never touch past todos"):
    Both cases get unit tests. Until `today` reaches `anchorDate`, rollover
    creates nothing new for that template. All changed fields are written
    in the same edit, so every device computes the same thing.
+   - Changing to the rule the template already has is a no-op (no
+     re-anchor, no new edit stamp).
+   - A re-anchor also sets `isReanchored = true` on the template (a synced
+     field). Manage shows "Next: <anchorDate>" for a re-anchored template
+     and "Starts <anchorDate>" only for a future start date the user picked.
+     Switching away and back (monthly → weekly → monthly) keeps the new
+     anchor; it does not restore the original start (decided 2026-12-15).
 
 `ios-app-design.md` is updated to match in the same commit as this spec.
 
@@ -224,7 +231,7 @@ future).
   changed record, so records are sync-ready.
 
 ## Tooling deliverables
-- `ios/project.yml` (XcodeGen): app target + unit test target, iOS 26,
+- `source/frontend/project.yml` (XcodeGen): app target + unit test target, iOS 26,
   team/bundle above, Swift 6 language mode.
 - `.swiftlint.yml` enabling: function body length (warn ~20, error ~40
   lines; "~10 lines is the point to look" stays guidance), cyclomatic

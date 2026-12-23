@@ -1,0 +1,79 @@
+@testable import FamilySync
+import Foundation
+import SwiftData
+import Testing
+
+let stamp = EditStamp(now: Date(timeIntervalSince1970: 1_800_000_000), peerId: "peer-A")
+
+func day(_ year: Int, _ month: Int, _ day: Int) -> CalendarDay {
+    CalendarDay(year: year, month: month, day: day)
+}
+
+func sampleTemplate(
+    anchor: CalendarDay,
+    rule: RecurrenceRule = .weekly,
+    isActive: Bool = true,
+    isDeleted: Bool = false
+) -> RecurringTemplate {
+    RecurringTemplate(
+        id: UUID(),
+        title: "Water plants",
+        order: 0,
+        recurrenceRule: rule,
+        anchorDate: anchor,
+        isActive: isActive,
+        isDeleted: isDeleted,
+        updatedAt: Date(timeIntervalSince1970: 1000),
+        updatedByPeerId: "peer-creator"
+    )
+}
+
+final class FixedClock {
+    var now: Date
+
+    init(now: Date) {
+        self.now = now
+    }
+
+    func advance(days: Int) {
+        now += TimeInterval(days) * 86400
+    }
+}
+
+@MainActor
+func makeContext(
+    clock: FixedClock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800)),
+    store: (any TodoStore)? = nil,
+    zone identifier: String = "America/Chicago"
+) throws -> AppContext {
+    let zone = try #require(TimeZone(identifier: identifier))
+    return try AppContext(
+        store: store ?? SwiftDataTodoStore.inMemory(),
+        peerId: "peer-test",
+        now: { clock.now },
+        timeZone: { zone }
+    )
+}
+
+@MainActor
+final class FailingStore: TodoStore {
+    struct Failure: Error {}
+
+    func items() throws -> [TodoItem] { throw Failure() }
+    func templates() throws -> [RecurringTemplate] { throw Failure() }
+    func item(id _: UUID) throws -> TodoItem? { throw Failure() }
+    func upsert(_: TodoItem) throws { throw Failure() }
+    func upsert(_: RecurringTemplate) throws { throw Failure() }
+}
+
+@MainActor
+func storeHolding(_ record: any PersistentModel) throws -> SwiftDataTodoStore {
+    let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+    let container = try ModelContainer(
+        for: TodoItemRecord.self, RecurringTemplateRecord.self,
+        configurations: configuration
+    )
+    container.mainContext.insert(record)
+    try container.mainContext.save()
+    return SwiftDataTodoStore(container: container)
+}
