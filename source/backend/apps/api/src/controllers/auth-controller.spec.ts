@@ -58,12 +58,12 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
     const identityToken = await handle.deps.signToken(
       appleClaimsFor("member@icloud.com"),
     );
-    const linesBeforeSignIn = [...handle.logLines];
+    const entriesBeforeSignIn = [...handle.logger.entries];
 
     const response = await postSignIn(handle, { identityToken });
 
     expect(response.status).toBe(200);
-    expect(handle.logLines).toEqual(linesBeforeSignIn);
+    expect(handle.logger.entries).toEqual(entriesBeforeSignIn);
   });
 
   it("passes each request's own body through intact, independent of prior requests", async () => {

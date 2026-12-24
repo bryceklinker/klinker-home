@@ -1,19 +1,22 @@
 import { Elysia } from "elysia";
 import { createAuthController } from "./controllers/auth-controller";
 import { createTestAuthController } from "./controllers/test-auth-controller";
-import type { SignInDependencies } from "@family-sync/core";
+import type { Logger, SignInDependencies } from "@family-sync/core";
 
 export type TestAuthSettings = { isEnabled: boolean; secret: string };
-export type Log = (line: string) => void;
 
 const TEST_AUTH_DISABLED: TestAuthSettings = { isEnabled: false, secret: "" };
 const TEST_AUTH_WARNING =
   "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
 
-function buildElysiaApp(deps: SignInDependencies, testAuth: TestAuthSettings, log: Log) {
+function buildElysiaApp(
+  deps: SignInDependencies,
+  testAuth: TestAuthSettings,
+  logger: Logger,
+) {
   return new Elysia()
     .use(createAuthController(deps))
-    .use(buildTestAuthRoutes(deps, testAuth, log))
+    .use(buildTestAuthRoutes(deps, testAuth, logger))
     .onError(({ code }) => {
       if (code === "NOT_FOUND") return new Response(null, { status: 404 });
     });
@@ -22,10 +25,10 @@ function buildElysiaApp(deps: SignInDependencies, testAuth: TestAuthSettings, lo
 function buildTestAuthRoutes(
   deps: SignInDependencies,
   testAuth: TestAuthSettings,
-  log: Log,
+  logger: Logger,
 ) {
   if (!testAuth.isEnabled) return new Elysia();
-  return createTestAuthController({ ...deps, testAuthSecret: testAuth.secret, log });
+  return createTestAuthController({ ...deps, testAuthSecret: testAuth.secret, logger });
 }
 
 export class Server {
@@ -35,18 +38,18 @@ export class Server {
 
   constructor(
     deps: SignInDependencies,
+    private readonly logger: Logger,
     testAuth: TestAuthSettings = TEST_AUTH_DISABLED,
-    private readonly log: Log = console.log,
   ) {
-    this.elysia = buildElysiaApp(deps, testAuth, log);
+    this.elysia = buildElysiaApp(deps, testAuth, logger);
     this.isTestAuthEnabled = testAuth.isEnabled;
   }
 
   listen(port: number, hostname: string): void {
-    if (this.isTestAuthEnabled) this.log(TEST_AUTH_WARNING);
+    if (this.isTestAuthEnabled) this.logger.warn(TEST_AUTH_WARNING);
     this.elysia.listen({ port, hostname }, (server) => {
       this.resolvedPort = requirePort(server);
-      this.log(`auth-api listening on ${server.hostname}:${this.resolvedPort}`);
+      this.logger.info(`auth-api listening on ${server.hostname}:${this.resolvedPort}`);
     });
   }
 

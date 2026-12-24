@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { createTestRelayDependencies } from "../testing/test-relay-dependencies";
+import { FakeLogger } from "@family-sync/core/testing";
 import { Server } from "./server";
 
 describe("Server", () => {
   let server: Server;
 
+  let logger: FakeLogger;
+
   beforeEach(() => {
-    server = new Server(createTestRelayDependencies());
+    logger = new FakeLogger();
+    server = new Server(createTestRelayDependencies(), logger);
   });
 
   afterEach(async () => {
@@ -25,6 +29,18 @@ describe("Server", () => {
     server.listen(0);
 
     expect(server.baseUrl).toMatch(/^http:\/\/localhost:\d+$/);
+  });
+
+  it("logs the port it is listening on", () => {
+    server.listen(0);
+
+    expect(logger.entries).toEqual([
+      {
+        level: "info",
+        message: expect.stringMatching(/^relay listening on :\d+$/),
+        properties: {},
+      },
+    ]);
   });
 
   it("returns 404 with an empty body for an unmatched path", async () => {
