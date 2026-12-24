@@ -14,10 +14,6 @@ struct AuthAPIClient: Sendable {
         return await post("auth/sign-in", SignInRequest(identityToken: identityToken), as: identity)
     }
 
-    func testSignIn(_ request: TestSignInRequest, displayName: String?) async -> AuthOutcome {
-        await post("auth/test-sign-in", request, as: Identity(sub: request.sub, displayName: displayName))
-    }
-
     private func post(_ path: String, _ body: some Encodable, as identity: Identity) async -> AuthOutcome {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "POST"
@@ -31,6 +27,23 @@ struct AuthAPIClient: Sendable {
         }
     }
 }
+
+// Why: DEBUG rather than UITEST_BUILD so the unit tests (built Debug) can cover the request;
+// only the UITEST_BUILD TestAuthenticator calls it, and Release compiles none of it.
+#if DEBUG
+    extension AuthAPIClient {
+        func testSignIn(_ request: TestSignInRequest, displayName: String?) async -> AuthOutcome {
+            await post("auth/test-sign-in", request, as: Identity(sub: request.sub, displayName: displayName))
+        }
+    }
+
+    struct TestSignInRequest: Encodable, Sendable {
+        let secret: String
+        let sub: String
+        let email: String
+        let ttlSeconds: Int?
+    }
+#endif
 
 private struct Identity {
     let sub: String
@@ -46,13 +59,6 @@ private struct Identity {
 
 private struct SignInRequest: Encodable {
     let identityToken: String
-}
-
-struct TestSignInRequest: Encodable, Sendable {
-    let secret: String
-    let sub: String
-    let email: String
-    let ttlSeconds: Int?
 }
 
 private struct RelayTokenResponse: Decodable {
