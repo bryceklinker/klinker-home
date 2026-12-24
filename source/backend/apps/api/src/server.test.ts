@@ -29,6 +29,33 @@ describe("Server", () => {
     expect(server.baseUrl).toMatch(/^http:\/\/localhost:\d+$/);
   });
 
+  describe("bind address", () => {
+    async function listenCapturingLog(...hostname: [] | [string]): Promise<string[]> {
+      const lines: string[] = [];
+      server = new Server(await createTestSignInDependencies(), undefined, (line) =>
+        lines.push(line),
+      );
+      server.listen(0, ...hostname);
+      return lines;
+    }
+
+    it("binds to the given hostname", async () => {
+      const lines = await listenCapturingLog("127.0.0.1");
+
+      expect(lines).toEqual([
+        expect.stringMatching(/^auth-api listening on 127\.0\.0\.1:\d+$/),
+      ]);
+    });
+
+    it("binds to every interface when no hostname is given", async () => {
+      const lines = await listenCapturingLog();
+
+      expect(lines).toEqual([
+        expect.stringMatching(/^auth-api listening on 0\.0\.0\.0:\d+$/),
+      ]);
+    });
+  });
+
   it("returns 404 with an empty body for an unmatched path", async () => {
     server.listen(0);
 
