@@ -10,6 +10,7 @@ export type TestServerHandle = {
   server: Server;
   deps: TestSignInDependencies;
   baseUrl: string;
+  logLines: readonly string[];
   client: (path: string, init?: RequestInit) => Promise<Response>;
   stop: () => Promise<void>;
 };
@@ -19,13 +20,15 @@ export async function startTestServer(
   testAuth?: TestAuthSettings,
 ): Promise<TestServerHandle> {
   const deps = await createTestSignInDependencies(overrides);
-  const server = new Server(deps, testAuth);
+  const logLines: string[] = [];
+  const server = new Server(deps, testAuth, (line) => logLines.push(line));
   server.listen(0);
 
   return {
     server,
     deps,
     baseUrl: server.baseUrl,
+    logLines,
     client: (path, init) => fetch(`${server.baseUrl}${path}`, init),
     stop: () => server.stop(true),
   };

@@ -10,18 +10,22 @@ const TEST_AUTH_DISABLED: TestAuthSettings = { isEnabled: false, secret: "" };
 const TEST_AUTH_WARNING =
   "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
 
-function buildElysiaApp(deps: SignInDependencies, testAuth: TestAuthSettings) {
+function buildElysiaApp(deps: SignInDependencies, testAuth: TestAuthSettings, log: Log) {
   return new Elysia()
     .use(createAuthController(deps))
-    .use(buildTestAuthRoutes(deps, testAuth))
+    .use(buildTestAuthRoutes(deps, testAuth, log))
     .onError(({ code }) => {
       if (code === "NOT_FOUND") return new Response(null, { status: 404 });
     });
 }
 
-function buildTestAuthRoutes(deps: SignInDependencies, testAuth: TestAuthSettings) {
+function buildTestAuthRoutes(
+  deps: SignInDependencies,
+  testAuth: TestAuthSettings,
+  log: Log,
+) {
   if (!testAuth.isEnabled) return new Elysia();
-  return createTestAuthController({ ...deps, testAuthSecret: testAuth.secret });
+  return createTestAuthController({ ...deps, testAuthSecret: testAuth.secret, log });
 }
 
 export class Server {
@@ -34,7 +38,7 @@ export class Server {
     testAuth: TestAuthSettings = TEST_AUTH_DISABLED,
     private readonly log: Log = console.log,
   ) {
-    this.elysia = buildElysiaApp(deps, testAuth);
+    this.elysia = buildElysiaApp(deps, testAuth, log);
     this.isTestAuthEnabled = testAuth.isEnabled;
   }
 
