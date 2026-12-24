@@ -13,6 +13,10 @@ SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
+BACKEND_DIR=source/backend
+BACKEND_READY_SECONDS=30
+APPROVED_ACCEPTANCE_EMAIL=approved@acceptance.test
+RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FAST_STAGES=(format-check lint build test)
 
 usage() {
@@ -166,23 +170,92 @@ run_tests_on_simulator() {
   return "$status"
 }
 
+free_port() {
+  python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+wait_for_backend() {
+  local port="$1" log="$2" deadline=$((SECONDS + BACKEND_READY_SECONDS))
+  until (: >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+    if ! kill -0 "$backend_pid" 2>/dev/null || ((SECONDS >= deadline)); then
+      echo "backend did not accept connections on port $port within ${BACKEND_READY_SECONDS}s; log: $log" >&2
+      tail -n 20 "$log" >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+}
+
+# Why: until the dev stack exists (#10/#12) the UI suites sign in against the real API run
+# locally with test auth on. Secrets are random per run and never leave this process tree;
+# xcodebuild hands TEST_RUNNER_* variables to the test runner with the prefix stripped.
+start_backend() {
+  local log="$1" port signing_key
+  [[ -d "$BACKEND_DIR/node_modules" ]] || (cd "$BACKEND_DIR" && bun install --frozen-lockfile) || return 1
+  port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
+    TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
+  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://localhost:$port"
+  (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
+    RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
+    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync PORT="$port" \
+    bun apps/api/src/index.ts) >"$log" 2>&1 &
+  backend_pid=$!
+  echo "backend: pid $backend_pid on $TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL (log: $log)"
+  wait_for_backend "$port" "$log"
+}
+
+stop_backend() {
+  [[ -n "$backend_pid" ]] || return 0
+  { kill "$backend_pid" && wait "$backend_pid"; } 2>/dev/null || true
+  echo "backend: stopped pid $backend_pid"
+  backend_pid=""
+}
+
+# Why: a failed run's backend log explains rejected or unreachable sign-ins, so it is kept
+# beside the failed result bundle (latest few); a passing run's log is noise and is removed.
+with_backend() {
+  local dir="$1" log status=0
+  shift
+  mkdir -p "$dir"
+  log="$dir/backend-$RUN_STAMP.log"
+  start_backend "$log" || status=1
+  ((status)) || "$@" || status=1
+  stop_backend
+  if ((status)); then
+    echo "backend log: $log" >&2
+    find "$dir" -maxdepth 1 -name 'backend-*.log' | sort -r | tail -n +$((FAILED_BUNDLES_KEPT + 1)) | xargs rm -f
+  else
+    rm -f "$log"
+  fi
+  return "$status"
+}
+
+has_bun() {
+  command -v bun >/dev/null && return 0
+  echo "iOS $1: bun not found — SKIPPED (the UI suites sign in against the local Bun API; CI runs them)" >&2
+  return 1
+}
+
 ios_acceptance() {
   local dest
+  has_bun acceptance || return 0
   dest="$(simulator_destination "${IOS_ACCEPTANCE_DESTINATION:-}" "FamilySync Acceptance" iPhone-17)" || return 1
-  run_tests_on_simulator FamilySyncAcceptance "$ACCEPTANCE_RESULT" "$dest"
+  with_backend "$(dirname "$ACCEPTANCE_RESULT")" run_tests_on_simulator FamilySyncAcceptance "$ACCEPTANCE_RESULT" "$dest"
 }
 
 # Why: App Store screenshots show the status bar, so it is pinned to Apple's marketing values
 # rather than whatever the clock and battery happen to read during the run.
 ios_screenshots() {
   local dest udid
+  has_bun screenshots || return 0
   dest="$(simulator_destination "${IOS_SCREENSHOT_DESTINATION:-}" "FamilySync Screenshots" "$SCREENSHOT_DEVICE_TYPE")" || return 1
   udid="$(destination_udid "$dest")" || return 1
   boot_simulator "$udid" &&
     xcrun simctl status_bar "$udid" override --time 9:41 --batteryState discharging --batteryLevel 100 \
       --cellularMode active --cellularBars 4 --wifiBars 3 || return 1
   rm -rf "$SCREENSHOT_DIR"/*.png
-  run_tests_on_simulator FamilySyncScreenshots "$SCREENSHOT_RESULT" "$dest" && export_screenshots
+  with_backend "$SCREENSHOT_DIR" run_tests_on_simulator FamilySyncScreenshots "$SCREENSHOT_RESULT" "$dest" &&
+    export_screenshots
 }
 
 # Why: xcresulttool exports attachments under generated file names; its manifest maps each
@@ -246,7 +319,8 @@ case "${1:-}" in
 esac
 
 held_lock=""
-trap release_lock EXIT
+backend_pid=""
+trap 'stop_backend; release_lock' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 failed=()
