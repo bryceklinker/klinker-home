@@ -13,6 +13,7 @@ SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
+TEST_ALLOWANCE_SECONDS=300
 BACKEND_DIR=source/backend
 BACKEND_READY_SECONDS=30
 APPROVED_ACCEPTANCE_EMAIL=approved@acceptance.test
@@ -154,7 +155,9 @@ keep_failed_bundle() {
 # Why: `xcodebuild test` reinstalls the app on its simulator, so a second run on the same
 # simulator kills the first run's app mid-test ("Lost connection to the application"); runs
 # on one simulator therefore serialize. Each suite builds into its own DerivedData because
-# two concurrent builds sharing one fail on its locked build database.
+# two concurrent builds sharing one fail on its locked build database. XCTest's execution time
+# allowance bounds every test: a UI run once stalled for hours, minutes per keystroke, on a
+# saturated host, and a stuck test should fail with a spindump instead of hanging the stage.
 run_tests_on_simulator() {
   local scheme="$1" bundle="$2" dest="$3" udid started status=0
   udid="$(destination_udid "$dest")" || return 1
@@ -164,7 +167,9 @@ run_tests_on_simulator() {
   rm -rf "$bundle"
   started="$(date '+%Y-%m-%d %H:%M:%S')"
   ((status)) || xcodebuild_pretty test -project "$PROJECT" -scheme "$scheme" -destination "$dest" \
-    -derivedDataPath "DerivedData/$scheme" -resultBundlePath "$bundle" || status=1
+    -derivedDataPath "DerivedData/$scheme" -resultBundlePath "$bundle" -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" \
+    -maximum-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" || status=1
   ((status)) && keep_failed_bundle "$bundle" "$udid" "$started"
   release_lock
   return "$status"
