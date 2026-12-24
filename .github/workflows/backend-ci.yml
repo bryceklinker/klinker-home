@@ -4,14 +4,15 @@ on:
   pull_request:
     paths:
       - "source/backend/**"
+      - "scripts/**"
       - ".github/workflows/backend-ci.yml"
 
-defaults:
-  run:
-    working-directory: source/backend
+permissions:
+  contents: read
 
 jobs:
   verify:
+    name: Backend CI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,25 +22,11 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
+        working-directory: source/backend
         run: bun install --frozen-lockfile
 
-      - name: Lint
-        run: bun run --filter '*' lint
+      - name: scripts/verify.sh
+        run: scripts/verify.sh
 
-      - name: Format check
-        run: bun run --filter '*' format:check
-
-      - name: Typecheck
-        run: bun run --filter '*' typecheck
-
-      - name: Test
-        run: bun run --filter '*' test
-
-      - name: Build
-        run: bun run --filter '*' build
-
-      - name: Docker build (auth API)
-        run: docker build -f apps/api/Dockerfile -t auth-api:ci .
-
-      - name: Docker build (relay)
-        run: docker build -f apps/relay/Dockerfile -t relay:ci .
+      - name: scripts/verify.sh archive
+        run: scripts/verify.sh archive

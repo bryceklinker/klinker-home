@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-export const signInResponseSchema = z.object({
+export const SignInResponseSchema = z.object({
   relayToken: z.string().min(1),
   expiresAt: z.string().min(1),
 });
 
-export type SignInResponse = z.infer<typeof signInResponseSchema>;
+export type SignInResponse = z.infer<typeof SignInResponseSchema>;

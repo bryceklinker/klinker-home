@@ -37,9 +37,11 @@ something executed in this session):
 3. **Verification CI**: the iOS half exists as
    `.github/workflows/frontend-ci.yaml` (see "Frontend CI" below), which
    calls `scripts/verify.sh` stages and never re-implements them in YAML.
-   When the backend exists, its `scripts/verify.sh` half needs a CI home
-   too; whether that is a job in this workflow or a workflow of its own is
-   not decided yet.
+   The backend half now exists too: `.github/workflows/backend-ci.yml`
+   (see "Backend CI" below), its own workflow rather than a job in
+   `frontend-ci.yaml` — the backend needs no macOS runner, so it runs on
+   `ubuntu-latest` and gains nothing from sharing a job with the iOS
+   workflow.
 4. **Infra deploy CI**: the Pulumi preview/up workflow and the
    allowlist-publish workflow (infrastructure-design.md, auth-design.md)
    — a different concern from verification (it touches real Azure
@@ -114,18 +116,46 @@ What each stage does, per stack:
   own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
   for acceptance, a simulator log slice) as
   `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
-- **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
-  including this orchestration environment, unlike the iOS side):
-  `bun x prettier --check .`, `bun x eslint .`, `bun build ...`, `bun test`.
+- **Backend** (TypeScript/Bun, runs on any OS with Bun installed —
+  including this orchestration environment, unlike the iOS side; only if
+  `bun` is actually available): `format-check` runs
+  `bun run format:check`, `lint` runs `bun run lint`, `build` runs
+  `bun run typecheck` then `bun run build`, and `test` runs `bun run
+  test` — each from `source/backend`, where the root `package.json`'s
+  script delegates to `bun run --filter '*' <script>` across its five
+  workspaces (`apps/api`, `apps/relay`, `packages/core`,
+  `packages/models`, `packages/testing-http`). `typecheck` runs ahead of `build` under the
+  `build` stage because Bun's bundler transpiles without type-checking,
+  so `build` alone would let a type error through; `tsc --noEmit` is each
+  workspace's own dedicated check for that. `archive` builds both
+  deployable apps' Docker images (`docker build -f
+  source/backend/apps/api/Dockerfile -t auth-api:ci source/backend`, then
+  `docker build -f source/backend/apps/relay/Dockerfile -t relay:ci
+  source/backend`) —
+  the backend's equivalent of the iOS archive stage: the shipping
+  artifacts, proved buildable, never part of the no-argument run.
+  `acceptance` and `screenshots` have no backend equivalent and are a
+  no-op for this stack. The Pulumi program (infrastructure-design.md) has
+  no `verify.sh` stage yet — it has no tests of its own to run this way.
 
 **Graceful degradation, never a silent skip**: if a stack's toolchain
-isn't present (e.g. someone runs this on a non-macOS machine), that
-stack's checks are skipped with an explicit printed reason — never
-silently. The exit code reflects only the checks that actually ran, so a
-partial local run can still be useful, but CI (which always has both
-toolchains available — see the build order below) is where "did anything
-get silently skipped" can never be a question: CI's own run is the one
-that counts.
+isn't present (e.g. someone runs this on a non-macOS machine, or on a
+machine with `bun` but no backend `bun install` yet), that stack's checks
+are skipped with an explicit printed reason — never silently. iOS gates
+on `xcodebuild`; the backend gates on `bun` plus `source/backend/
+node_modules` existing for format-check/lint/build/test, and on `docker`
+specifically for `archive`, since that's what each stage actually needs
+— a coarser "is `bun` on PATH" check would either silently skip `archive`
+on a Docker-only machine or, worse, run bun against an uninstalled
+workspace on any runner that happens to have bun on `PATH` without ever
+having installed it (e.g. the iOS workflow's macOS runner). The exit code
+reflects only the checks that actually ran, so a partial local run can
+still be useful. Each of this repo's two CI workflows (frontend and
+backend) only ever has its own stack's toolchain, by construction — the
+other stack's checks always degrade there, and that's expected, not a gap
+to close: "did anything get silently skipped" is answered by each
+workflow's own explicit skip/run messages, not by assuming both
+toolchains are present.
 
 This is the one command: `.craft-code.yml`'s `commands.build/test/lint/
 format_check` all point at `scripts/verify.sh <subcommand>`, CI's required
@@ -145,8 +175,9 @@ battery, then exports those attachments from the result bundle with
 exported.
 
 **Scope note**: `scripts/verify.sh` is itself Lane 2 (`CONTRIBUTING.md`) —
-it executes. The iOS half exists (increment 1); the backend half prints
-"backend: no project yet — skipped" until there is a backend project.
+it executes. Both halves now exist: the iOS half (increment 1) and the
+backend half, which runs real checks against `source/backend` rather
+than printing a skipped placeholder.
 
 ## Frontend CI — `.github/workflows/frontend-ci.yaml`
 Triggers: every pull request, pushes to `main`, and manual dispatch. All
@@ -184,6 +215,22 @@ and publishing. The archive is unsigned and is not uploaded. The owner
 uploads and submits by hand (`docs/app-store-release/README.md`) until an
 upload job is designed, which needs App Store Connect API credentials as
 secrets.
+
+## Backend CI — `.github/workflows/backend-ci.yml`
+Triggers: every pull request, path-filtered to `source/backend/**`,
+`scripts/**`, and the workflow file itself. Runs on `ubuntu-latest` — the
+backend needs no macOS dependency, unlike the iOS side (see
+"Prerequisites" above). One job, two `scripts/verify.sh` calls:
+
+| Step | Command | Proves |
+| --- | --- | --- |
+| `scripts/verify.sh` | `scripts/verify.sh` | format-check, lint, build (incl. typecheck), unit tests across all five backend workspaces (the required Lane 2 check) |
+| `scripts/verify.sh archive` | `scripts/verify.sh archive` | both the auth API's and the relay's Docker images actually build |
+
+A single `bun install --frozen-lockfile` (in `source/backend`, where the
+lockfile lives) precedes both, same as `frontend-ci.yaml` installs its
+tools once before any `scripts/verify.sh` call. The workflow's token is
+read-only (`contents: read`).
 
 ## Open questions deferred to the implementer
 - **Cloud provider is decided: Azure**, Container Apps (auth API) + Web

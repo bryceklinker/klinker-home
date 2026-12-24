@@ -10,6 +10,9 @@ SCREENSHOT_RESULT=artifacts/screenshots/FamilySyncScreenshots.xcresult
 SCREENSHOT_DIR=artifacts/screenshots
 ARCHIVE_PATH=artifacts/archive/FamilySync.xcarchive
 SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
+BACKEND_DIR=source/backend
+BACKEND_IMAGE_TAG=auth-api:ci
+BACKEND_RELAY_IMAGE_TAG=relay:ci
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
@@ -229,6 +232,29 @@ ios_stage() {
   esac
 }
 
+backend_stage() {
+  case "$1" in
+    format-check) (cd "$BACKEND_DIR" && bun run format:check) ;;
+    lint) (cd "$BACKEND_DIR" && bun run lint) ;;
+    build) (cd "$BACKEND_DIR" && bun run typecheck && bun run build) ;;
+    test) (cd "$BACKEND_DIR" && bun run test) ;;
+    archive) docker build -f "$BACKEND_DIR/apps/api/Dockerfile" -t "$BACKEND_IMAGE_TAG" "$BACKEND_DIR" &&
+      docker build -f "$BACKEND_DIR/apps/relay/Dockerfile" -t "$BACKEND_RELAY_IMAGE_TAG" "$BACKEND_DIR" ;;
+  esac
+}
+
+# Why: `archive` only needs Docker, the other stages only need bun with the workspace
+# installed — gating every stage on bare `command -v bun` would either silently skip
+# `archive` on a bun-less machine that still has Docker, or, worse, run bun against an
+# uninstalled source/backend (no node_modules) on any other CI runner that merely happens
+# to have bun on PATH, like the iOS workflow's macOS runner.
+backend_toolchain_ready() {
+  case "$1" in
+    archive) command -v docker >/dev/null ;;
+    *) command -v bun >/dev/null && [[ -d "$BACKEND_DIR/node_modules" ]] ;;
+  esac
+}
+
 run_stage() {
   echo "==> $1"
   if ! command -v xcodebuild >/dev/null; then
@@ -236,7 +262,11 @@ run_stage() {
   elif ! ios_stage "$1"; then
     failed+=("iOS $1")
   fi
-  echo "backend: no project yet — skipped"
+  if ! backend_toolchain_ready "$1"; then
+    echo "backend: toolchain not ready for $1 — skipped"
+  elif ! backend_stage "$1"; then
+    failed+=("backend $1")
+  fi
 }
 
 case "${1:-}" in
