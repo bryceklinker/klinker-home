@@ -13,11 +13,13 @@ SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
+TEST_ALLOWANCE_SECONDS=300
 BACKEND_DIR=source/backend
 BACKEND_READY_SECONDS=30
 APPROVED_ACCEPTANCE_EMAIL=approved@acceptance.test
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FAST_STAGES=(format-check lint build test)
+TEST_AUTH_MARKERS=(test-sign-in TestAuthenticator TestSignInRequest FAMILYSYNC_TEST_)
 
 usage() {
   echo "usage: scripts/verify.sh [format-check|lint|build|test|acceptance|screenshots|archive]" >&2
@@ -154,7 +156,9 @@ keep_failed_bundle() {
 # Why: `xcodebuild test` reinstalls the app on its simulator, so a second run on the same
 # simulator kills the first run's app mid-test ("Lost connection to the application"); runs
 # on one simulator therefore serialize. Each suite builds into its own DerivedData because
-# two concurrent builds sharing one fail on its locked build database.
+# two concurrent builds sharing one fail on its locked build database. XCTest's execution time
+# allowance bounds every test: a UI run once stalled for hours, minutes per keystroke, on a
+# saturated host, and a stuck test should fail with a spindump instead of hanging the stage.
 run_tests_on_simulator() {
   local scheme="$1" bundle="$2" dest="$3" udid started status=0
   udid="$(destination_udid "$dest")" || return 1
@@ -164,7 +168,9 @@ run_tests_on_simulator() {
   rm -rf "$bundle"
   started="$(date '+%Y-%m-%d %H:%M:%S')"
   ((status)) || xcodebuild_pretty test -project "$PROJECT" -scheme "$scheme" -destination "$dest" \
-    -derivedDataPath "DerivedData/$scheme" -resultBundlePath "$bundle" || status=1
+    -derivedDataPath "DerivedData/$scheme" -resultBundlePath "$bundle" -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" \
+    -maximum-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" || status=1
   ((status)) && keep_failed_bundle "$bundle" "$udid" "$started"
   release_lock
   return "$status"
@@ -174,30 +180,41 @@ free_port() {
   python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
 }
 
+backend_failed_to_start() {
+  echo "backend $1; log: $2" >&2
+  tail -n 20 "$2" >&2
+  return 1
+}
+
+# Why: the port comes from free_port and is only reserved once the backend binds it, so another
+# process can race onto it; a connection alone could reach that listener, so readiness also
+# requires that the backend is still alive once the port answers.
 wait_for_backend() {
   local port="$1" log="$2" deadline=$((SECONDS + BACKEND_READY_SECONDS))
   until (: >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
-    if ! kill -0 "$backend_pid" 2>/dev/null || ((SECONDS >= deadline)); then
-      echo "backend did not accept connections on port $port within ${BACKEND_READY_SECONDS}s; log: $log" >&2
-      tail -n 20 "$log" >&2
-      return 1
-    fi
+    kill -0 "$backend_pid" 2>/dev/null || { backend_failed_to_start "exited before listening on port $port" "$log"; return 1; }
+    ((SECONDS < deadline)) ||
+      { backend_failed_to_start "did not accept connections on port $port within ${BACKEND_READY_SECONDS}s" "$log"; return 1; }
     sleep 0.2
   done
+  kill -0 "$backend_pid" 2>/dev/null ||
+    backend_failed_to_start "exited, yet port $port accepts connections (another process holds it)" "$log"
 }
 
 # Why: until the dev stack exists (#10/#12) the UI suites sign in against the real API run
 # locally with test auth on. Secrets are random per run and never leave this process tree;
-# xcodebuild hands TEST_RUNNER_* variables to the test runner with the prefix stripped.
+# xcodebuild hands TEST_RUNNER_* variables to the test runner with the prefix stripped. The
+# simulator's runner reads host paths, so journeys count the test sign-ins in the backend log.
 start_backend() {
   local log="$1" port signing_key
   [[ -d "$BACKEND_DIR/node_modules" ]] || (cd "$BACKEND_DIR" && bun install --frozen-lockfile) || return 1
   port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
     TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
-  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://localhost:$port"
+  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port" \
+    TEST_RUNNER_FAMILYSYNC_BACKEND_LOG="$PWD/$log"
   (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
     RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
-    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync PORT="$port" \
+    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST=127.0.0.1 PORT="$port" \
     bun apps/api/src/index.ts) >"$log" 2>&1 &
   backend_pid=$!
   echo "backend: pid $backend_pid on $TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL (log: $log)"
@@ -230,15 +247,23 @@ with_backend() {
   return "$status"
 }
 
-has_bun() {
-  command -v bun >/dev/null && return 0
+is_ci() {
+  [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]
+}
+
+# Why: locally a missing toolchain skips loudly (implementation-guidance.md), but CI is the run
+# that counts, so there a missing bun fails the stage instead of going green without running.
+missing_bun() {
+  if is_ci; then
+    echo "iOS $1: bun not found — FAILED (CI must run the UI suites against the local Bun API; install bun)" >&2
+    return 1
+  fi
   echo "iOS $1: bun not found — SKIPPED (the UI suites sign in against the local Bun API; CI runs them)" >&2
-  return 1
 }
 
 ios_acceptance() {
   local dest
-  has_bun acceptance || return 0
+  command -v bun >/dev/null || { missing_bun acceptance; return; }
   dest="$(simulator_destination "${IOS_ACCEPTANCE_DESTINATION:-}" "FamilySync Acceptance" iPhone-17)" || return 1
   with_backend "$(dirname "$ACCEPTANCE_RESULT")" run_tests_on_simulator FamilySyncAcceptance "$ACCEPTANCE_RESULT" "$dest"
 }
@@ -247,7 +272,7 @@ ios_acceptance() {
 # rather than whatever the clock and battery happen to read during the run.
 ios_screenshots() {
   local dest udid
-  has_bun screenshots || return 0
+  command -v bun >/dev/null || { missing_bun screenshots; return; }
   dest="$(simulator_destination "${IOS_SCREENSHOT_DESTINATION:-}" "FamilySync Screenshots" "$SCREENSHOT_DEVICE_TYPE")" || return 1
   udid="$(destination_udid "$dest")" || return 1
   boot_simulator "$udid" &&
@@ -284,7 +309,24 @@ ios_archive() {
   rm -rf "$ARCHIVE_PATH"
   generate_project && xcodebuild_pretty archive -project "$PROJECT" -scheme FamilySync -configuration Release \
     -destination generic/platform=iOS -archivePath "$ARCHIVE_PATH" -derivedDataPath DerivedData/Archive \
-    CODE_SIGNING_ALLOWED=NO
+    CODE_SIGNING_ALLOWED=NO &&
+    assert_no_test_auth "$ARCHIVE_PATH/Products/Applications/FamilySync.app"
+}
+
+# Why: the test-auth sign-in path must be compiled out of Release (sign-in design, criterion
+# 13). Every file in the bundle is scanned, since Debug-style builds keep the code in a dylib.
+assert_no_test_auth() {
+  local app="$1" file marker found markers=()
+  [[ -d "$app" ]] || { echo "test-auth check: no app at $app" >&2; return 1; }
+  for marker in "${TEST_AUTH_MARKERS[@]}"; do markers+=(-e "$marker"); done
+  found="$(find "$app" -type f -print0 | while IFS= read -r -d '' file; do
+    strings -a "$file" | grep -F "${markers[@]}" | sort -u | sed "s|^|  ${file#"$app"/}: |"
+  done)"
+  if [[ -n "$found" ]]; then
+    printf 'test-auth code found in %s (criterion 13):\n%s\n' "$app" "$found" >&2
+    return 1
+  fi
+  echo "test-auth check: none of ${TEST_AUTH_MARKERS[*]} in $app"
 }
 
 ios_stage() {

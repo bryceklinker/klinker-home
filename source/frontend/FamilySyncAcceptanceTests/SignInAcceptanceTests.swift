@@ -55,10 +55,13 @@ final class SignInAcceptanceTests: AcceptanceTestCase {
     func testAnExpiredTokenLeavesTheListUpAndReverifiesBeforeAChange() throws {
         try signIn(as: .approved, ttlSeconds: Self.shortTTLSeconds)
         waitFor("emptyState")
+        try assertTestSignIns(1, "the first sign-in didn't reach the API")
         waitUntilTokenExpires(ttlSeconds: Self.shortTTLSeconds)
         XCTAssertTrue(element("emptyState").exists, "the list was taken away when the token expired")
         XCTAssertFalse(element("verifyScreen").exists, "the verify screen interrupted an open list")
+        try assertTestSignIns(1, "the app re-verified while the list sat idle")
         addOneOff("Buy milk")
         assertGone("emptyState")
+        try assertTestSignIns(2, "the change was made without re-verifying")
     }
 }

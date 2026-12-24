@@ -29,6 +29,7 @@ struct MissingRunnerEnvironment: Error, CustomStringConvertible {
 @MainActor
 class AcceptanceTestCase: XCTestCase {
     let app = XCUIApplication()
+    private let sub = "acceptance-\(UUID().uuidString)"
 
     /// Most journeys are about the list, so they start signed in; sign-in journeys opt out.
     var startsSignedIn: Bool {
@@ -82,6 +83,35 @@ class AcceptanceTestCase: XCTestCase {
         _ = XCTWaiter.wait(for: [expiry], timeout: TimeInterval(ttlSeconds + 2))
     }
 
+    /// Waits for the local API to have issued exactly `expected` test sign-ins to this test's
+    /// `sub`, since its log line lands after the UI moves on. Re-verification is silent in a
+    /// UITest build, so this count is the only place a journey can observe it.
+    func assertTestSignIns(
+        _ expected: Int,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let deadline = Date().addingTimeInterval(Self.timeout)
+        var count = try testSignInCount()
+        while count != expected, Date() < deadline {
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "backend log poll")], timeout: 0.2)
+            count = try testSignInCount()
+        }
+        XCTAssertEqual(count, expected, message, file: file, line: line)
+    }
+
+    private func testSignInCount() throws -> Int {
+        let name = "FAMILYSYNC_BACKEND_LOG"
+        guard let path = ProcessInfo.processInfo.environment[name], !path.isEmpty else {
+            throw MissingRunnerEnvironment(name: name)
+        }
+        let issued = "test-sign-in issued sub=\(sub)"
+        return try String(contentsOfFile: path, encoding: .utf8)
+            .split(whereSeparator: \.isNewline)
+            .count { $0.hasSuffix(issued) }
+    }
+
     /// Why: a fresh store, Keychain service and `sub` per test keep data and sessions from
     /// leaking between tests; a relaunch within one test keeps all three.
     private func isolate() throws {
@@ -90,11 +120,10 @@ class AcceptanceTestCase: XCTestCase {
             guard let value = runner[name], !value.isEmpty else { throw MissingRunnerEnvironment(name: name) }
             app.launchEnvironment[name] = value
         }
-        let testID = UUID().uuidString
         app.launchEnvironment["FAMILYSYNC_STORE_URL"] = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("\(testID).store").path
-        app.launchEnvironment["FAMILYSYNC_KEYCHAIN_SERVICE"] = "com.klinker.familysync.acceptance.\(testID)"
-        app.launchEnvironment["FAMILYSYNC_TEST_SUB"] = "acceptance-\(testID)"
+            .appendingPathComponent("\(sub).store").path
+        app.launchEnvironment["FAMILYSYNC_KEYCHAIN_SERVICE"] = "com.klinker.familysync.\(sub)"
+        app.launchEnvironment["FAMILYSYNC_TEST_SUB"] = sub
     }
 
     private func attachDiagnostics() {
