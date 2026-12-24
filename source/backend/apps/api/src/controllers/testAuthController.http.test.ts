@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
 import { StaticAllowlistSource } from "@family-sync/core";
-import { TEST_FAMILY_ID } from "../../testing/testSignInDependencies";
+import { TEST_FAMILY_ID, TEST_TOKEN_TTL_SECONDS } from "../../testing/testSignInDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
@@ -70,6 +70,17 @@ describe("POST /auth/test-sign-in (real server, real HTTP)", () => {
     const lifetimeMs = Date.parse(payload.expiresAt) - before;
     expect(lifetimeMs).toBeGreaterThan(3000);
     expect(lifetimeMs).toBeLessThanOrEqual(6000);
+  });
+
+  it("caps the issued token's expiry at the normal TTL when ttlSeconds exceeds it", async () => {
+    handle = await startTestServer({}, TEST_AUTH_ENABLED);
+    const before = Date.now();
+
+    const response = await postTestSignIn(handle, validBody({ ttlSeconds: 3_153_600_000 }));
+
+    const payload = (await response.json()) as { expiresAt: string };
+    const lifetimeMs = Date.parse(payload.expiresAt) - before;
+    expect(lifetimeMs).toBeLessThanOrEqual((TEST_TOKEN_TTL_SECONDS + 1) * 1000);
   });
 
   it("returns a generic 403 with an empty body for a wrong secret", async () => {
