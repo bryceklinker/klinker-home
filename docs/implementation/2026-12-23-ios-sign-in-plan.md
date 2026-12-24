@@ -11,7 +11,7 @@
      criteria: docs agree with the design note   files: docs/implementation/*.md (not the new notes), .craft-code.yml
 
 1. [independent] **Backend `/auth/test-sign-in`**
-     criteria: 12   files: source/backend/** (models testSignInRequest; core testSignIn + extracted issueRelayToken; api config, server, testAuthController + tests)
+     criteria: 12   files: source/backend/** (models test-sign-in-request; core test-sign-in + extracted issue-relay-token; api config, server, test-auth-controller + tests — file naming per development-guidelines.md)
 
 2. [independent] **Session value + Keychain store**: `AuthSession` (isExpired, name merging), `KeychainSessionStore` (save/load/clear against the real Keychain)
      criteria: 6, 7 (storage half)   files: FamilySync/Domain/AuthSession.swift, FamilySync/Auth/KeychainSessionStore.swift, FamilySyncTests/Domain/AuthSessionTests.swift, FamilySyncTests/Auth/KeychainSessionStoreTests.swift

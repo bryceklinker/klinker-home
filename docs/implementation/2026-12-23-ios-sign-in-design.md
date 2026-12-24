@@ -44,8 +44,8 @@ Out of scope: logout wipe (#21 — until it lands, a 403 sign-out clears the ses
 ## Architecture
 
 ### Backend (TypeScript/Bun) — fits the existing shape, adds one operation
-- `packages/models`: `testSignInRequestSchema` — `{ secret, sub, email, ttlSeconds? }`. Response reuses `signInResponseSchema`.
-- `packages/core/useCases/testSignIn.ts`: `testSignIn(deps, input)` — constant-time secret compare → normalized-email allowlist check (same `AllowlistSource`) → the same relay-token issuance as `signIn` (extract the shared `issueRelayToken` rather than duplicating it). `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is only honoured on this test path.
+- `packages/models`: `TestSignInRequestSchema` — `{ secret, sub, email, ttlSeconds? }`. Response reuses `SignInResponseSchema`.
+- `packages/core/useCases/test-sign-in.ts`: `testSignIn(deps, input)` — constant-time secret compare → normalized-email allowlist check (same `AllowlistSource`) → the same relay-token issuance as `signIn` (extract the shared `issueRelayToken` rather than duplicating it). `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is only honoured on this test path.
 - `apps/api`: `config.ts` gains `ALLOW_TEST_AUTH` (`"true"` or absent) and `TEST_AUTH_SECRET` (required when `ALLOW_TEST_AUTH=true`). `server.ts` mounts `createTestAuthController` at `POST /auth/test-sign-in` **only** when enabled; otherwise the route doesn't exist and the existing `NOT_FOUND → 404` handler answers. Rejection = 403, empty body, same as `/auth/sign-in`.
 - The Pulumi "only the `dev` stack may set `ALLOW_TEST_AUTH`" hard guard stays with #10, where the stacks are defined.
 - No new port: the test path reuses `AllowlistSource` and `SigningKeyProvider`.
