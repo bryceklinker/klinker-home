@@ -27,7 +27,8 @@ async function handleEvent(
   if (!type || !connectionId) return new Response(null, { status: 400 });
 
   if (type.startsWith(USER_EVENT_PREFIX)) {
-    await handleUserMessage(deps, connectionId, request);
+    const ok = await handleUserMessage(deps, connectionId, request);
+    if (!ok) return new Response(null, { status: 500 });
   }
 
   return new Response(null, { status: 200 });
@@ -37,10 +38,15 @@ async function handleUserMessage(
   deps: RelayMessageDependencies,
   connectionId: string,
   request: Request,
-): Promise<void> {
+): Promise<boolean> {
   const body = await request.json().catch(() => null);
   const parsed = relayEnvelopeSchema.safeParse(body);
-  if (!parsed.success) return;
+  if (!parsed.success) return true;
 
-  await handleRelayMessage(deps, { connectionId, envelope: parsed.data });
+  try {
+    await handleRelayMessage(deps, { connectionId, envelope: parsed.data });
+    return true;
+  } catch {
+    return false;
+  }
 }

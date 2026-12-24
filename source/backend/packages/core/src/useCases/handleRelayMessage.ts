@@ -28,7 +28,9 @@ async function handleAuth(
 ): Promise<void> {
   const token = parseAuthToken(input.envelope.payload);
   const claims = token ? await verifyToken(deps, token) : null;
-  if (!claims) return deps.room.closeConnection(input.connectionId);
+  if (!claims || claims.familyId !== deps.familyId) {
+    return deps.room.closeConnection(input.connectionId);
+  }
 
   await deps.room.joinRoom(input.connectionId, claims.familyId);
   await deps.room.sendToConnection(input.connectionId, buildAuthOkEnvelope(deps, input));

@@ -134,6 +134,21 @@ describe("handleRelayMessage", () => {
       expect(room.closed).toEqual(["conn-1"]);
     });
 
+    it("closes the connection for a validly signed token whose familyId doesn't match this deployment's configured family", async () => {
+      const room = new FakeRelayRoomPort();
+      const deps = buildDeps(room);
+      const token = await signValidRelayToken({ familyId: "some-other-family" });
+
+      await handleRelayMessage(deps, {
+        connectionId: "conn-1",
+        envelope: authEnvelope(token),
+      });
+
+      expect(room.closed).toEqual(["conn-1"]);
+      expect(room.sentToConnection).toHaveLength(0);
+      expect(await room.isConnectionInRoom("conn-1", "some-other-family")).toBe(false);
+    });
+
     it("closes the connection for a malformed auth payload", async () => {
       const room = new FakeRelayRoomPort();
       const deps = buildDeps(room);

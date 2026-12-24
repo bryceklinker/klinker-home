@@ -7,6 +7,12 @@ import {
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
+class ThrowingRelayRoomPort extends InMemoryRelayRoomPort {
+  override async broadcastToRoom(): Promise<void> {
+    throw new Error("Azure RestError: Forbidden - secret-internal-detail");
+  }
+}
+
 const WEBHOOK_PATH = "/webhooks/web-pubsub";
 
 function ceHeaders(
@@ -166,6 +172,25 @@ describe("webPubSubController (real server, real HTTP)", () => {
     expect(response.status).toBe(200);
     expect(room.closed).toEqual(["conn-1"]);
     expect(room.broadcasts).toHaveLength(0);
+  });
+
+  it("never leaks an internal error's message when the room adapter throws", async () => {
+    const room = new ThrowingRelayRoomPort();
+    await room.joinRoom("conn-1", TEST_FAMILY_ID);
+    handle = await startTestServer({ room });
+
+    const response = await handle.client(WEBHOOK_PATH, {
+      method: "POST",
+      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      body: JSON.stringify({
+        type: "publish",
+        payload: "{}",
+        timestamp: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("");
   });
 
   it("returns 400 when ce-type is missing", async () => {

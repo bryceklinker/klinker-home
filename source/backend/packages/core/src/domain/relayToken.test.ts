@@ -101,4 +101,19 @@ describe("verifyRelayToken", () => {
 
     expect(result).toBeNull();
   });
+
+  it("returns null for a token signed with a different algorithm using the same key material", async () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const token = await new SignJWT({
+      sub: "apple-sub-123",
+      familyId: "family-1",
+      exp: Math.floor(now.getTime() / 1000) + 3600,
+    })
+      .setProtectedHeader({ alg: "HS384" })
+      .sign(signingKey);
+
+    const result = await verifyRelayToken(token, signingKey, now);
+
+    expect(result).toBeNull();
+  });
 });

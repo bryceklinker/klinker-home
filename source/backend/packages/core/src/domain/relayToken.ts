@@ -34,7 +34,10 @@ export async function verifyRelayToken(
   now: Date,
 ): Promise<RelayTokenClaims | null> {
   try {
-    const { payload } = await jwtVerify(token, signingKey, { currentDate: now });
+    const { payload } = await jwtVerify(token, signingKey, {
+      algorithms: ["HS256"],
+      currentDate: now,
+    });
     return parseRelayTokenClaims(payload);
   } catch {
     return null;
