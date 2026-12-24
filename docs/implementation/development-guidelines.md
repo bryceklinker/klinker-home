@@ -157,11 +157,16 @@ the rest of these docs already assume.
   docs, or narrate. One plain sentence is usually enough.
 - **Docs record design and decisions; code identifiers belong in code.**
   Markdown docs describe the shape of the system, the decisions and why
-  they were made. They don't name classes, views, files, functions,
-  Keychain keys or similar specifics: the code already holds those, and
-  keeping both in sync is wasted effort that drifts silently. Wire
-  contracts (endpoint paths, status codes, environment settings an
-  operator sets) are design and stay.
+  they were made, because the code already holds the specifics and
+  keeping both in sync is wasted effort that drifts silently.
+  - **Stays:** wire contracts (endpoints, status codes, request and
+    response shapes, environment settings) are design; operator-facing
+    commands are how people run things (e.g. `scripts/verify.sh <stage>`);
+    links between docs and to feature files are fine.
+  - **Goes:** source file, folder, class, type, function, view and key
+    names (including Keychain and config keys), and paths into source or
+    artifact folders. Describe the module, capability or behaviour in
+    plain words instead.
 - **No duplicated branching over the same `kind`.** The `TodoItem.kind`
   (recurring vs. ad-hoc) or message `type` discriminator
   (`sync-protocol-design.md`) should be switched on in exactly one place

@@ -2,9 +2,8 @@
 
 > **Related feature(s):** none directly — this is a handoff/process doc spanning all features.
 
-This repo holds the design/architecture docs, the increment 1 iOS app
-(`source/frontend/`) and its CI (`.github/workflows/frontend-ci.yaml`). The
-backend and infrastructure are still deferred to implementation on other
+This repo holds the design/architecture docs, the increment 1 iOS app and
+its CI. The infrastructure is still deferred to implementation on other
 machines/environments as needed. This doc is the handoff checklist.
 
 ## Prerequisites
@@ -37,12 +36,11 @@ something executed in this session):
    Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
    plus the `/auth/sign-in` endpoint itself (auth-design.md) — deployable
    and testable with a real Apple ID before wiring the client to it.
-3. **Verification CI**: the iOS half exists as
-   `.github/workflows/frontend-ci.yaml` (see "Frontend CI" below), which
-   calls `scripts/verify.sh` stages and never re-implements them in YAML.
-   The backend half now exists too: `.github/workflows/backend-ci.yml`
-   (see "Backend CI" below), its own workflow rather than a job in
-   `frontend-ci.yaml` — the backend needs no macOS runner, so it runs on
+3. **Verification CI**: the iOS half exists as the frontend workflow (see
+   "Frontend CI" below), which calls `scripts/verify.sh` stages and never
+   re-implements them in YAML. The backend half now exists too as its own
+   workflow (see "Backend CI" below) rather than a job in the frontend
+   one — the backend needs no macOS runner, so it runs on
    `ubuntu-latest` and gains nothing from sharing a job with the iOS
    workflow.
 4. **Infra deploy CI**: the Pulumi preview/up workflow and the
@@ -68,14 +66,14 @@ something executed in this session):
 
 ## Testing strategy
 The highest-value tests are the ones that need no device, simulator, or
-network: the `TodoItem`/`RecurringTemplate` merge rule, recurrence-rollover
-deterministic-ID logic, and `AvatarPlan`'s initials/color computation
+network: the todo and recurring-template merge rule, recurrence-rollover
+deterministic-ID logic, and the avatar initials/color plan
 (sync-protocol-design.md, ios-app-design.md) are all pure Swift functions
 over plain data — write these as fast, plentiful unit tests first (classic
-TDD: red, green, refactor), independent of SwiftData or WebSocket code.
+TDD: red, green, refactor), independent of persistence or WebSocket code.
 Reserve slower integration-style tests (actual WebSocket round-trip,
-actual SwiftData store, actual `ImageRenderer` rasterization) for a
-thinner layer on top.
+actual on-device store, actual avatar rasterization) for a thinner layer
+on top.
 
 ## Verification — one command across both stacks
 This repo is a mixed-language setup (Swift/SwiftUI for iOS,
@@ -92,20 +90,20 @@ scripts/verify.sh lint         # just lint, both stacks
 scripts/verify.sh build        # just build, both stacks
 scripts/verify.sh test         # just the unit suite, both stacks
 scripts/verify.sh acceptance   # the slow outer-loop suite only, against a local API it starts (never part of the no-argument run)
-scripts/verify.sh screenshots  # App Store screenshots into artifacts/screenshots/ (never part of the no-argument run)
+scripts/verify.sh screenshots  # App Store screenshots as PNGs (never part of the no-argument run)
 scripts/verify.sh archive      # unsigned Release archive for generic/platform=iOS (never part of the no-argument run)
 ```
 
 One script with a subcommand, not four near-duplicate scripts — per
-`development-guidelines.md`'s own "least code that meets the criteria"
+development-guidelines.md's own "least code that meets the criteria"
 principle, the dispatch logic (which stack to run what in) shouldn't be
 written twice.
 
 What each stage does, per stack:
 - **iOS** (only if `xcodebuild` is actually available — i.e. running on
-  macOS with Xcode): `swiftformat --lint source/frontend`, `swiftlint`,
-  `xcodebuild build`, `xcodebuild test`, after regenerating the project
-  from `source/frontend/project.yml` with XcodeGen. Each suite uses a
+  macOS with Xcode): the Swift formatter check, Swift lint, build, and
+  unit tests, after regenerating the Xcode project from its XcodeGen spec
+  (the generated project is not committed). Each suite uses a
   simulator of a fixed name on the newest installed iOS runtime
   (`IOS_SIM_RUNTIME` overrides it; CI pins the runtime that matches its
   Xcode), created if missing. Build and unit tests run on "iPhone 17"
@@ -116,9 +114,8 @@ What each stage does, per stack:
   `IOS_SCREENSHOT_DESTINATION` override it). Every simulator stage boots the simulator fully
   first and takes a per-simulator lock, so concurrent runs queue instead
   of reinstalling the app under each other; each suite builds into its
-  own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
-  for acceptance, a simulator log slice) as
-  `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
+  own build folder. A failed run keeps its result bundle (and, for
+  acceptance, a simulator log slice), stamped in UTC, latest three kept.
 - **`acceptance` and `screenshots` also need Bun.** Until the `dev` stack exists (#10/#12),
   the stage starts the real Bun auth API with test auth enabled and
   per-run secrets, points the UI tests at it, stops it on every exit
@@ -138,20 +135,12 @@ What each stage does, per stack:
   others.
 - **Backend** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side; only if
-  `bun` is actually available): `format-check` runs
-  `bun run format:check`, `lint` runs `bun run lint`, `build` runs
-  `bun run typecheck` then `bun run build`, and `test` runs `bun run
-  test` — each from `source/backend`, where the root `package.json`'s
-  script delegates to `bun run --filter '*' <script>` across its five
-  workspaces (`apps/api`, `apps/relay`, `packages/core`,
-  `packages/models`, `packages/testing-http`). `typecheck` runs ahead of `build` under the
-  `build` stage because Bun's bundler transpiles without type-checking,
-  so `build` alone would let a type error through; `tsc --noEmit` is each
-  workspace's own dedicated check for that. `archive` builds both
-  deployable apps' Docker images (`docker build -f
-  source/backend/apps/api/Dockerfile -t auth-api:ci source/backend`, then
-  `docker build -f source/backend/apps/relay/Dockerfile -t relay:ci
-  source/backend`) —
+  `bun` is actually available): `format-check`, `lint`, `build` and
+  `test` each run the matching package script across every backend
+  workspace. A type check runs ahead of the bundle under the `build`
+  stage because Bun's bundler transpiles without type-checking, so
+  bundling alone would let a type error through. `archive` builds both
+  deployable apps' (auth API and relay) Docker images —
   the backend's equivalent of the iOS archive stage: the shipping
   artifacts, proved buildable, never part of the no-argument run.
   `acceptance` and `screenshots` run no backend checks of their own; they
@@ -162,8 +151,8 @@ What each stage does, per stack:
 isn't present (e.g. someone runs this on a non-macOS machine, or on a
 machine with `bun` but no backend `bun install` yet), that stack's checks
 are skipped with an explicit printed reason — never silently. iOS gates
-on `xcodebuild`; the backend gates on `bun` plus `source/backend/
-node_modules` existing for format-check/lint/build/test, and on `docker`
+on `xcodebuild`; the backend gates on `bun` plus installed backend
+dependencies for format-check/lint/build/test, and on `docker`
 specifically for `archive`, since that's what each stage actually needs
 — a coarser "is `bun` on PATH" check would either silently skip `archive`
 on a Docker-only machine or, worse, run bun against an uninstalled
@@ -177,32 +166,29 @@ to close: "did anything get silently skipped" is answered by each
 workflow's own explicit skip/run messages, not by assuming both
 toolchains are present.
 
-This is the one command: `.craft-code.yml`'s `commands.build/test/lint/
-format_check` all point at `scripts/verify.sh <subcommand>`, CI's required
+This is the one command: the project's craft-code build/test/lint/format
+commands all point at `scripts/verify.sh <subcommand>`, CI's required
 Lane 2 check calls `scripts/verify.sh` with no argument, and
-`CONTRIBUTING.md`'s definition of done names it directly, so there's one
+CONTRIBUTING.md's definition of done names it directly, so there's one
 thing to run and one thing to point at, not several.
 
-**`screenshots`** runs the `FamilySyncScreenshots` scheme, a separate
-UI-test target so it never slows the acceptance suite. It reuses the
-acceptance `Support/` helpers to seed a realistic family list through the
-UI, and attaches a screenshot of each screen under a stable name:
-`01-todo-list`, `02-add-repeating`, `03-recurring-detail` and
-`04-manage-recurring`. The stage pins the status bar to 9:41 with a full
-battery, then exports those attachments from the result bundle with
-`xcrun xcresulttool export attachments` as
-`artifacts/screenshots/<name>.png` (1320×2868). It fails if none are
-exported.
+**`screenshots`** runs a separate UI-test suite so it never slows the
+acceptance suite. It reuses the acceptance suite's helpers to seed a
+realistic family list through the UI, and captures each screen under a
+stable, ordered name: the todo list, adding a repeating todo, a recurring
+todo's detail, and managing recurring todos. The stage pins the status
+bar to 9:41 with a full battery, then exports those captures from the
+result bundle as 1320×2868 PNGs. It fails if none are exported.
 
-**Scope note**: `scripts/verify.sh` is itself Lane 2 (`CONTRIBUTING.md`) —
+**Scope note**: `scripts/verify.sh` is itself Lane 2 (CONTRIBUTING.md) —
 it executes. Both halves now exist: the iOS half (increment 1) and the
-backend half, which runs real checks against `source/backend` rather
-than printing a skipped placeholder.
+backend half, which runs real checks rather than printing a skipped
+placeholder.
 
-## Frontend CI — `.github/workflows/frontend-ci.yaml`
+## Frontend CI
 Triggers: every pull request, pushes to `main`, and manual dispatch. All
-of them are path-filtered to `source/frontend/**`, `scripts/**`,
-`.swiftlint.yml`, `.swiftformat` and the workflow itself. It runs on
+of them are path-filtered to the iOS sources, the verify scripts, the
+Swift lint and format settings, and the workflow itself. It runs on
 GitHub's `xcode-27` image, because the `macos-26` image tops out at Xcode
 26.6. Xcode 27.2 is selected explicitly with `xcode-select`, and the
 simulators run on its own iOS 27.2 runtime (`IOS_SIM_RUNTIME`). A first
@@ -224,21 +210,21 @@ Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs a pinn
 | Release archive | `scripts/verify.sh archive` | the shipping Release configuration archives for devices (unsigned, `CODE_SIGNING_ALLOWED=NO`) |
 | App Store screenshots | `scripts/verify.sh screenshots` | the screenshot journey; PNGs uploaded as the `app-store-screenshots` artifact |
 
-When a job doesn't succeed, its `artifacts/` directory is uploaded as
-`<job>-results-attempt-<n>`: the failed result bundles, plus a simulator
+When a job doesn't succeed, its kept results are uploaded per job and
+attempt: the failed result bundles, plus a simulator
 log slice for the UI suites. A new push cancels the superseded PR run;
 every push to `main` keeps its own run, because a release is cut from a
 commit with a green run. The workflow's token is read-only (`contents: read`).
 
 **Deliberately out of scope:** signing, uploading to App Store Connect,
 and publishing. The archive is unsigned and is not uploaded. The owner
-uploads and submits by hand (`docs/app-store-release/README.md`) until an
+uploads and submits by hand ([the App Store release guide](../app-store-release/README.md)) until an
 upload job is designed, which needs App Store Connect API credentials as
 secrets.
 
-## Backend CI — `.github/workflows/backend-ci.yml`
-Triggers: every pull request, path-filtered to `source/backend/**`,
-`scripts/**`, and the workflow file itself. Runs on `ubuntu-latest` — the
+## Backend CI
+Triggers: every pull request, path-filtered to the backend sources, the
+verify scripts, and the workflow file itself. Runs on `ubuntu-latest` — the
 backend needs no macOS dependency, unlike the iOS side (see
 "Prerequisites" above). One job, two `scripts/verify.sh` calls:
 
@@ -247,9 +233,8 @@ backend needs no macOS dependency, unlike the iOS side (see
 | `scripts/verify.sh` | `scripts/verify.sh` | format-check, lint, build (incl. typecheck), unit tests across all five backend workspaces (the required Lane 2 check) |
 | `scripts/verify.sh archive` | `scripts/verify.sh archive` | both the auth API's and the relay's Docker images actually build |
 
-A single `bun install --frozen-lockfile` (in `source/backend`, where the
-lockfile lives) precedes both, same as `frontend-ci.yaml` installs its
-tools once before any `scripts/verify.sh` call. The workflow's token is
+A single frozen-lockfile `bun install` precedes both, same as the frontend
+workflow installs its tools once before any `scripts/verify.sh` call. The workflow's token is
 read-only (`contents: read`).
 
 ## Open questions deferred to the implementer
@@ -292,7 +277,7 @@ read-only (`contents: read`).
   `full_state` actually lives." When in doubt, leave the category off.
 - **SwiftData vs Core Data** for local persistence — either satisfies
   ios-app-design.md; SwiftData is the modern default absent a reason to
-  prefer Core Data.
+  prefer Core Data (increment 1 chose SwiftData).
 - **End-to-end content encryption** of the `payload` string in `publish`/
   `full_state` envelopes (sync-protocol-design.md) with a family-shared
   key, so even relay-side logs/memory inspection can't reveal todo content.
