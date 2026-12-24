@@ -2,12 +2,12 @@ import { createLocalJWKSet, jwtVerify } from "jose";
 import type { JSONWebKeySet, JWTPayload } from "jose";
 import { z } from "zod";
 
-const appleIdentityClaimsSchema = z.object({
+const AppleIdentityClaimsSchema = z.object({
   sub: z.string().min(1),
   email: z.string().min(1),
 });
 
-export type AppleIdentityClaims = z.infer<typeof appleIdentityClaimsSchema>;
+export type AppleIdentityClaims = z.infer<typeof AppleIdentityClaimsSchema>;
 
 export type VerifyAppleIdentityTokenOptions = {
   issuer: string;
@@ -52,6 +52,6 @@ async function verifyWithJwks(
 }
 
 function extractIdentityClaims(payload: JWTPayload): AppleIdentityClaims | null {
-  const result = appleIdentityClaimsSchema.safeParse(payload);
+  const result = AppleIdentityClaimsSchema.safeParse(payload);
   return result.success ? result.data : null;
 }

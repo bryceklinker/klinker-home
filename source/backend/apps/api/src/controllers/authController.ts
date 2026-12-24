@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import { signIn } from "@family-sync/core";
 import type { SignInDependencies, SignInResult } from "@family-sync/core";
-import { signInRequestSchema, signInResponseSchema } from "@family-sync/models";
+import { SignInRequestSchema, SignInResponseSchema } from "@family-sync/models";
 
 export function createAuthController(deps: SignInDependencies) {
   return new Elysia({ name: "auth-controller" }).post("/auth/sign-in", ({ request }) =>
@@ -24,12 +24,12 @@ async function handleSignIn(
 
 async function parseSignInRequest(request: Request) {
   const body = await request.json().catch(() => null);
-  const result = signInRequestSchema.safeParse(body);
+  const result = SignInRequestSchema.safeParse(body);
   return result.success ? result.data : null;
 }
 
 function buildSignInResponse(result: Extract<SignInResult, { ok: true }>): Response {
-  const validated = signInResponseSchema.parse({
+  const validated = SignInResponseSchema.parse({
     relayToken: result.relayToken,
     expiresAt: result.expiresAt,
   });
