@@ -211,7 +211,7 @@ start_backend() {
   port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
     TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
   export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port" \
-    TEST_RUNNER_FAMILYSYNC_BACKEND_LOG="$(pwd)/$log"
+    TEST_RUNNER_FAMILYSYNC_BACKEND_LOG="$PWD/$log"
   (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
     RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
     FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST=127.0.0.1 PORT="$port" \
