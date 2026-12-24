@@ -47,6 +47,7 @@ final class SignInAcceptanceTests: AcceptanceTestCase {
         app.activate()
         waitFor("verifyScreen")
         assertGone("addTodoButton")
+        assertGone("privacyCover")
         waitFor("signInButton").tap()
         waitFor("addTodoButton")
         assertGone("verifyScreen")
@@ -63,5 +64,41 @@ final class SignInAcceptanceTests: AcceptanceTestCase {
         addOneOff("Buy milk")
         assertGone("emptyState")
         try assertTestSignIns(2, "the change was made without re-verifying")
+    }
+
+    func testLeavingTheAppCoversTheListUntilItComesBack() throws {
+        try signIn(as: .approved)
+        waitFor("addTodoButton")
+        XCUIDevice.shared.press(.home)
+        waitFor("privacyCover")
+        app.activate()
+        assertGone("privacyCover")
+        waitFor("addTodoButton")
+    }
+
+    func testAnEditAfterTheTokenExpiresIsSavedAfterReverifying() throws {
+        try signIn(as: .approved, ttlSeconds: Self.shortTTLSeconds)
+        addOneOff("Call plumber")
+        waitUntilTokenExpires(ttlSeconds: Self.shortTTLSeconds)
+        let signIns = try testSignInCount()
+        row("Call plumber").tap()
+        replaceText(in: "detailTitleField", with: "Call the plumber")
+        goBack()
+        row("Call the plumber")
+        try assertTestSignIns(signIns + 1, "the edit was saved without re-verifying")
+    }
+
+    func testAnEditLeftOpenWhenTheAppReturnsExpiredIsDropped() throws {
+        try signIn(as: .approved, ttlSeconds: Self.shortTTLSeconds)
+        addOneOff("Call plumber")
+        row("Call plumber").tap()
+        replaceText(in: "detailTitleField", with: "Call the plumber")
+        waitUntilTokenExpires(ttlSeconds: Self.shortTTLSeconds)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitFor("verifyScreen")
+        waitFor("signInButton").tap()
+        row("Call plumber")
+        assertGone("row.Call the plumber")
     }
 }
