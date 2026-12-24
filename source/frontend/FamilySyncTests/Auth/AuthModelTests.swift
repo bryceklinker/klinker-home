@@ -131,7 +131,7 @@ private final class Harness {
     harness.expireToken()
     #expect(await harness.model.ensureVerified())
     #expect(harness.model.state == .signedIn)
-    #expect(harness.store.load() == renewed.inheritingName(from: session(name: "Bryce")))
+    #expect(harness.store.load() == session(name: "Bryce", token: "token-b", expiresAt: launch + 2 * 86400))
 }
 
 @MainActor @Test func givenListShownAndTokenExpired_whenVerificationIsCancelled_thenFalseAndListStays() async throws {

@@ -78,7 +78,12 @@ final class AuthModel {
 
     // Why: a session the Keychain refused to hold isn't a sign-in; the person is told to retry.
     private func persisted(_ session: AuthSession) -> AuthOutcome {
-        (try? store.save(session)).map { .signedIn(session) } ?? .unreachable
+        do {
+            try store.save(session)
+            return .signedIn(session)
+        } catch {
+            return .unreachable
+        }
     }
 
     private func signOutRejected() {
