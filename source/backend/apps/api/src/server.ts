@@ -4,8 +4,11 @@ import { createTestAuthController } from "./controllers/testAuthController";
 import type { SignInDependencies } from "@family-sync/core";
 
 export type TestAuthSettings = { isEnabled: boolean; secret: string };
+export type Log = (line: string) => void;
 
 const TEST_AUTH_DISABLED: TestAuthSettings = { isEnabled: false, secret: "" };
+const TEST_AUTH_WARNING =
+  "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
 
 function buildElysiaApp(deps: SignInDependencies, testAuth: TestAuthSettings) {
   return new Elysia()
@@ -23,16 +26,23 @@ function buildTestAuthRoutes(deps: SignInDependencies, testAuth: TestAuthSetting
 
 export class Server {
   private readonly elysia: ReturnType<typeof buildElysiaApp>;
+  private readonly isTestAuthEnabled: boolean;
   private resolvedPort: number | null = null;
 
-  constructor(deps: SignInDependencies, testAuth: TestAuthSettings = TEST_AUTH_DISABLED) {
+  constructor(
+    deps: SignInDependencies,
+    testAuth: TestAuthSettings = TEST_AUTH_DISABLED,
+    private readonly log: Log = console.log,
+  ) {
     this.elysia = buildElysiaApp(deps, testAuth);
+    this.isTestAuthEnabled = testAuth.isEnabled;
   }
 
   listen(port: number): void {
+    if (this.isTestAuthEnabled) this.log(TEST_AUTH_WARNING);
     this.elysia.listen({ port }, (server) => {
       this.resolvedPort = requirePort(server);
-      console.log(`auth-api listening on :${this.resolvedPort}`);
+      this.log(`auth-api listening on :${this.resolvedPort}`);
     });
   }
 
