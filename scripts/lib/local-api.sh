@@ -10,11 +10,30 @@ backend_failed_to_start() {
   return 1
 }
 
-# The port is not reserved until the backend binds it, so only its own listening line, from a
+# The port is not reserved until the backend binds it, so only its own listening record, from a
 # process still alive, proves this run holds the port.
+has_listening_record() {
+  python3 -I - "$@" 2>/dev/null <<'PY'
+import json, sys
+
+path, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+
+def record(line):
+    try:
+        return json.loads(line)
+    except ValueError:
+        return {}
+
+with open(path) as log:
+    records = [record(line) for line in log]
+listening = [r for r in records if isinstance(r, dict) and r.get("message") == "auth-api listening"]
+sys.exit(0 if any(r.get("host") == host and r.get("port") == port for r in listening) else 1)
+PY
+}
+
 wait_for_backend() {
   local port="$1" log="$2" deadline=$((SECONDS + BACKEND_READY_SECONDS))
-  until grep -qxF "auth-api listening on $BACKEND_HOST:$port" "$log" 2>/dev/null; do
+  until has_listening_record "$log" "$BACKEND_HOST" "$port"; do
     kill -0 "$backend_pid" 2>/dev/null || { backend_failed_to_start "exited before listening on port $port" "$log"; return 1; }
     ((SECONDS < deadline)) ||
       { backend_failed_to_start "did not report listening on port $port within ${BACKEND_READY_SECONDS}s" "$log"; return 1; }

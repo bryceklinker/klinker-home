@@ -1,7 +1,12 @@
-import { createConsoleLogger, createRelayDependencies } from "@family-sync/core";
+import {
+  configureConsoleLogging,
+  createConsoleLogger,
+  createRelayDependencies,
+} from "@family-sync/core";
 import { loadAppSettings } from "./config";
 import { Server } from "./server";
 
+configureConsoleLogging();
 const settings = loadAppSettings();
 const deps = createRelayDependencies({
   familyId: settings.FAMILY_ID,

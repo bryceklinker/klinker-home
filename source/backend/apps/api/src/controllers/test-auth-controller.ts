@@ -21,8 +21,7 @@ async function handleTestSignIn(
 ): Promise<Response> {
   const parsed = parseWithSchema(TestSignInRequestSchema, await readJsonBody(request));
   if (!parsed.ok) return rejectResponse();
-  const input = parsed.value;
-  const result = await testSignIn(deps, input);
-  if (result.ok) deps.logger.info(`test-sign-in issued sub=${input.sub}`);
+  const result = await testSignIn(deps, parsed.value);
+  if (result.ok) deps.logger.info("test-sign-in issued", { sub: parsed.value.sub });
   return signInResultResponse(result);
 }

@@ -104,10 +104,14 @@ class AcceptanceTestCase: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment[name], !path.isEmpty else {
             throw MissingRunnerEnvironment(name: name)
         }
-        let issued = "test-sign-in issued sub=\(sub)"
         return try String(contentsOfFile: path, encoding: .utf8)
             .split(whereSeparator: \.isNewline)
-            .count { $0.hasSuffix(issued) }
+            .compactMap(Self.logRecord)
+            .count { $0["message"] as? String == "test-sign-in issued" && $0["sub"] as? String == sub }
+    }
+
+    private static func logRecord(_ line: Substring) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
     }
 
     private func isolate() throws {
