@@ -1,4 +1,4 @@
-import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
+import { StaticSigningKeyProvider } from "../adapters/static-signing-key-provider";
 import { WebPubSubRoomAdapter } from "../adapters/web-pub-sub-room-adapter";
 import type { RelayMessageDependencies } from "./handle-relay-message";
 

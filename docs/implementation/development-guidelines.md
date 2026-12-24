@@ -176,8 +176,8 @@ convention in this repo:
   functions and values around it.
 - **TypeScript test files use the `.spec.ts` suffix, not `.test.ts`**, and
   drop any qualifier infix the file under test might suggest — plain
-  `<Name>.spec.ts` only, so `authController.spec.ts` and
-  `web-pub-sub-controller.spec.ts`, not `authController.http.spec.ts` or
+  `<Name>.spec.ts` only, so `auth-controller.spec.ts` and
+  `web-pub-sub-controller.spec.ts`, not `auth-controller.http.spec.ts` or
   `web-pub-sub-controller.http.spec.ts`. The qualifier (what kind of test
   it is — HTTP-level, unit-level, whatever) isn't load-bearing for the
   glob or the reader and just adds a word to parse; one suffix, with
@@ -185,16 +185,16 @@ convention in this repo:
   from file to file. `bun test` itself already treats
   `.test.ts`/`.spec.ts` identically, so this is purely a
   human-readability convention, not a runner requirement.
-- **TypeScript file names are kebab-case** (e.g. `relay-envelope.ts`,
-  `web-pub-sub-controller.ts`, `create-relay-dependencies.ts`), not
-  camelCase or PascalCase — this is about the file on disk only, not what
-  it exports: a file can still export a PascalCase class
-  (`WebPubSubRoomAdapter`) or a camelCase function (`handleRelayMessage`)
-  under a kebab-case name (`web-pub-sub-room-adapter.ts`,
-  `handle-relay-message.ts`). Directory names are unaffected by this rule
-  (`useCases/`, `controllers/`, etc. stay as they are) — this is purely
-  about the leaf file name, the one thing a case-sensitive filesystem and
-  a quick glance at an import path both have to deal with letter-by-letter.
+- **TypeScript file names are kebab-case** (e.g. `static-allowlist-source.ts`,
+  `relay-envelope.ts`, `web-pub-sub-controller.ts`), not camelCase or
+  PascalCase — this is about the file on disk only, not what it exports:
+  a file can still export a PascalCase class (`WebPubSubRoomAdapter`) or
+  a camelCase function (`handleRelayMessage`) under a kebab-case name
+  (`web-pub-sub-room-adapter.ts`, `handle-relay-message.ts`). Directory
+  names are unaffected by this rule (`useCases/`, `controllers/`, etc.
+  stay as they are) — this is purely about the leaf file name, the one
+  thing a case-sensitive filesystem and a quick glance at an import path
+  both have to deal with letter-by-letter.
 
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2

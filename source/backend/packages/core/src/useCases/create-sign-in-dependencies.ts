@@ -1,7 +1,7 @@
-import { AppleJwksHttpClient } from "../adapters/appleJwksHttpClient";
-import { StaticAllowlistSource } from "../adapters/staticAllowlistSource";
-import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
-import type { SignInDependencies } from "./signIn";
+import { AppleJwksHttpClient } from "../adapters/apple-jwks-http-client";
+import { StaticAllowlistSource } from "../adapters/static-allowlist-source";
+import { StaticSigningKeyProvider } from "../adapters/static-signing-key-provider";
+import type { SignInDependencies } from "./sign-in";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const RELAY_TOKEN_TTL_SECONDS = 3600;

@@ -1,4 +1,4 @@
-import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+import type { SigningKeyProvider } from "../ports/signing-key-provider";
 
 export class StaticSigningKeyProvider implements SigningKeyProvider {
   private readonly signingKey: Uint8Array;

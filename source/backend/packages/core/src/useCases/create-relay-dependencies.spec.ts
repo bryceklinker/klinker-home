@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createRelayDependencies } from "./create-relay-dependencies";
-import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
+import { StaticSigningKeyProvider } from "../adapters/static-signing-key-provider";
 import { WebPubSubRoomAdapter } from "../adapters/web-pub-sub-room-adapter";
 
 describe("createRelayDependencies", () => {

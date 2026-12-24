@@ -3,7 +3,7 @@ import { SignJWT } from "jose";
 import { handleRelayMessage } from "./handle-relay-message";
 import type { RelayMessageDependencies, RelayMessageInput } from "./handle-relay-message";
 import type { RelayEnvelope, RelayRoomPort } from "../ports/relay-room-port";
-import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+import type { SigningKeyProvider } from "../ports/signing-key-provider";
 
 const FAMILY_ID = "family-1";
 const SIGNING_KEY = new TextEncoder().encode("relay-signing-key-material");

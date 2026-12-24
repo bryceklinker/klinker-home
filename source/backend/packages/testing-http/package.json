@@ -6,7 +6,7 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./testSetup": "./src/testSetup.ts"
+    "./testSetup": "./src/test-setup.ts"
   },
   "scripts": {
     "test": "bun test",

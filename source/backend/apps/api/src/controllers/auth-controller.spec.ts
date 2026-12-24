@@ -6,9 +6,9 @@ import {
   TEST_AUDIENCE,
   TEST_FAMILY_ID,
   TEST_ISSUER,
-} from "../../testing/testSignInDependencies";
-import { startTestServer } from "../../testing/testServer";
-import type { TestServerHandle } from "../../testing/testServer";
+} from "../../testing/test-sign-in-dependencies";
+import { startTestServer } from "../../testing/test-server";
+import type { TestServerHandle } from "../../testing/test-server";
 
 function appleClaimsFor(email: string) {
   const now = Math.floor(Date.now() / 1000);

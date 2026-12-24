@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { SignJWT, jwtVerify } from "jose";
-import { buildRelayTokenClaims, signRelayToken, verifyRelayToken } from "./relayToken";
+import { buildRelayTokenClaims, signRelayToken, verifyRelayToken } from "./relay-token";
 
 describe("buildRelayTokenClaims", () => {
   it("builds claims with sub, familyId, and an exp ttlSeconds in the future", () => {

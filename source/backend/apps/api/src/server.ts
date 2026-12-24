@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { createAuthController } from "./controllers/authController";
+import { createAuthController } from "./controllers/auth-controller";
 import type { SignInDependencies } from "@family-sync/core";
 
 function buildElysiaApp(deps: SignInDependencies) {

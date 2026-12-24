@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SignInResponseSchema } from "./signInResponse";
+import { SignInResponseSchema } from "./sign-in-response";
 
 describe("SignInResponseSchema", () => {
   it("accepts a relayToken and expiresAt", () => {
