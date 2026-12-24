@@ -5,6 +5,17 @@ import type { Logger, LogProperties } from "../ports/logger";
 const CATEGORY = "family-sync";
 
 export function createConsoleLogger(): Logger {
+  configureConsoleSink();
+  const logger = getLogger(CATEGORY);
+  return {
+    debug: (message, properties = {}) => logger.debug(message, properties),
+    info: (message, properties = {}) => logger.info(message, properties),
+    warn: (message, properties = {}) => logger.warn(message, properties),
+    error: (message, properties = {}) => logger.error(message, properties),
+  };
+}
+
+function configureConsoleSink(): void {
   configureSync({
     reset: true,
     sinks: { console: getConsoleSink({ formatter: formatRecord }) },
@@ -13,13 +24,6 @@ export function createConsoleLogger(): Logger {
       { category: ["logtape", "meta"], sinks: ["console"], lowestLevel: "warning" },
     ],
   });
-  const logger = getLogger(CATEGORY);
-  return {
-    debug: (message, properties = {}) => logger.debug(message, properties),
-    info: (message, properties = {}) => logger.info(message, properties),
-    warn: (message, properties = {}) => logger.warn(message, properties),
-    error: (message, properties = {}) => logger.error(message, properties),
-  };
 }
 
 function formatRecord(record: LogRecord): string {
