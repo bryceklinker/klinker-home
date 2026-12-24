@@ -1,8 +1,13 @@
 import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
 import type { SignInDependencies, SignInResult } from "./signIn";
 
+type RelayTokenIssuer = Pick<
+  SignInDependencies,
+  "signingKeyProvider" | "familyId" | "clock"
+>;
+
 export async function issueRelayToken(
-  deps: SignInDependencies,
+  deps: RelayTokenIssuer,
   sub: string,
   ttlSeconds: number,
 ): Promise<SignInResult> {
