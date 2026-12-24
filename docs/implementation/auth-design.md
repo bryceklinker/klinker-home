@@ -6,8 +6,7 @@ Goal: only a specific, admin-controlled set of people ever get any data.
 Anyone else gets nothing — no partial response, no error that reveals why.
 
 ## Client flow (iOS)
-1. User taps "Sign in with Apple" → `ASAuthorizationAppleIDProvider` /
-   `ASAuthorizationController` flow.
+1. User taps "Sign in with Apple" and Apple's sign-in sheet runs.
 2. On success, the client receives an `identityToken` (a JWT) and Apple's
    stable per-user `user` identifier (the `sub` claim inside that token —
    stable per Apple ID + your Team/App, NOT the email, which may be a
@@ -28,7 +27,7 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    client asks.
 
 ## Session expiry and re-verification (iOS)
-Decided in issue #20 (`2026-12-23-ios-sign-in-design.md`). The todo list is
+Decided in issue #20 (2026-12-23-ios-sign-in-design.md). The todo list is
 local-first and the relay token is only needed for sync, but an expired
 token still gates the person, not just the network:
 - **Opening the app is gated.** On launch, or on returning to the
@@ -55,10 +54,10 @@ token still gates the person, not just the network:
   "couldn't reach the server" reveals nothing about the allowlist, while
   the 403 path stays uninformative.
 
-**`fullName` capture.** On the first authorization, Apple hands the client
-`fullName` once per Apple ID + app. The client saves it in the Keychain
-session record against the `sub`, and a later sign-in without `fullName`
-does not overwrite it. It stays there until the profile cache (#15) takes
+**Name capture.** On the first authorization, Apple shares the person's
+name with the client once per Apple ID + app. The client saves it in the
+Keychain session record against the `sub`, and a later sign-in without a
+name does not overwrite it. It stays there until the profile cache (#15) takes
 it over (see "Member profile resolution" below). Dropping it before #15
 lands would lose it forever.
 
@@ -117,9 +116,12 @@ this exception is accepted and how it's scoped).
   enabled, and one entry per issued token naming the subject (no secret,
   token or email). Acceptance tests count those entries to prove
   re-verification happened. Backend logging goes through an injected
-  structured logger (a port defined in core, with a console default;
-  richer output comes with #25), so tests capture these entries directly
-  instead of scraping process output.
+  structured logger (a port defined in core). The default writes JSON
+  Lines to the console (timestamp, level, category, message, properties),
+  is configured once at startup, and carries values such as `sub`, host
+  and port as properties rather than in the message; richer output comes
+  with #25. Tests capture these entries directly instead of scraping
+  process output.
 - **Rejection:** a wrong secret or an email not on the allowlist gets a
   403 with an empty body, the same as `/auth/sign-in`.
 
@@ -174,12 +176,12 @@ Since `displayName` (and now a profile picture) is never reliably
 available server-side, this resolution happens entirely peer-to-peer,
 fully in keeping with "the cloud never holds family content":
 - On a user's first-ever Sign in with Apple on their device, the client
-  captures `ASAuthorizationAppleIDCredential.fullName` (only given this
-  once, ever, per Apple ID + app) and persists it **locally** alongside
+  captures the name Apple shares on first sign-in (only given this once,
+  ever, per Apple ID + app) and persists it **locally** alongside
   their own `sub` (in the Keychain session record until the profile cache,
   #15, takes it over — see "Session expiry and re-verification" above).
   If this device is a *returning* sign-in after a
-  logout (so Apple won't supply `fullName` again), the name is instead
+  logout (so Apple won't share the name again), the name is instead
   recovered from a peer — see sync-protocol-design.md's "Recovering your
   own profile after a re-login."
 - Also on login, if no avatar is known yet for this device's own `sub`,

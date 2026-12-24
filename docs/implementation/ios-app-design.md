@@ -2,58 +2,42 @@
 
 > **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (sign-in gate, session expiry, logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache, avatar generation), [`todo-assignment.feature`](../features/todo-assignment.feature)
 
-Native Swift + SwiftUI, iOS only. This document is implementation guidance
-for the iOS app in `source/frontend/`; increment 1 (local-only) is built,
-and Sign in with Apple (issue #20) gates the list behind sign-in.
+Native Swift + SwiftUI, iOS only. This document records the design of
+the iOS app; increment 1 (local-only) is built, and Sign in with Apple
+(issue #20) gates the list behind sign-in.
 
-## Project layout
-```
-source/frontend/
-  project.yml                    # XcodeGen; the .xcodeproj is generated, not committed
-  FamilySync/
-    FamilySyncApp.swift          # App entry; opens the store, builds models, launch-failure view
-    App/                         # Composition root (may import SwiftUI/UIKit)
-      AppContext.swift           # store + peer id + clock + device zone (autoupdating); "today"
-      PeerIdentity.swift
-      RolloverRunner.swift       # runs Domain rollover against the store
-      SignificantTimeChange.swift # midnight / zone-change refresh hook
-    Domain/                      # Pure: Foundation + CryptoKit only, all math in UTC
-      CalendarDay.swift          # date-only value, 00:00Z; yyyy-MM-dd identifier
-      RecurrenceRule.swift       # unit + interval, period stepping from the anchor
-      RecurringTemplate.swift    # incl. isReanchored, rule-change re-anchoring
-      TodoItem.swift  TodoTitle.swift  EditStamp.swift
-      Rollover.swift             # due instance for the current period
-      VisibleTodos.swift         # visibility + sort
-      UUIDv5.swift               # deterministic instance ids
-      TodoStore.swift            # persistence protocol
-    Features/
-      SignIn/                    # sign-in gate and sign-in / verify screens
-      Todos/                     # list, row, add sheet, detail, list model, alerts
-      Recurring/                 # Manage screen, template editor, templates model
-    Persistence/
-      Records.swift              # SwiftData @Model records <-> Domain (throwing mapping)
-      SwiftDataTodoStore.swift
-    Rendering/       (later — avatar rasterizing, see "Default avatar generation")
-    Sync/            (increment 5 — see sync-protocol-design.md)
-    Auth/                        # Sign in with Apple + session (issue #20) — see auth-design.md
-  FamilySyncTests/               # Swift Testing unit suite (Domain, Persistence, Features, App, Auth)
-  FamilySyncAcceptanceTests/     # XCUITest journeys; fresh store per test via FAMILYSYNC_STORE_URL;
-                                 #   sign in through test auth (acceptance-testing-design.md)
-```
-Keep `Domain/` free of SwiftData/UIKit imports — it's pure Swift logic
-(the todo model + merge/rollover algorithms). That lets the hardest logic
+## Module boundaries
+- **Domain** is pure Swift with no UI or persistence framework imports:
+  the todo and recurring-template model, recurrence stepping, rollover,
+  visibility and sort, deterministic instance ids, and the persistence
+  protocol. All of its date math is in UTC.
+- **App** is the composition root: it opens the store, wires the clock,
+  device time zone and peer identity, runs rollover against the store, and
+  refreshes at local midnight or on a time-zone change.
+- **Features** hold the screens and their models, one area per feature:
+  sign-in, the todo list, and managing recurring todos.
+- **Persistence** maps Domain values to and from on-device storage; the
+  mapping can fail and says so rather than crashing.
+- **Auth** holds Sign in with Apple and the stored session (see
+  auth-design.md).
+- **Rendering** (later) rasterizes avatars; **Sync** (increment 5) talks to
+  the relay (see sync-protocol-design.md).
+- A fast unit suite covers Domain, Persistence, Features, App and Auth; a
+  UI acceptance suite drives whole journeys with a fresh store per test and
+  signs in through test auth (acceptance-testing-design.md).
+
+Keeping Domain free of persistence and UI frameworks lets the hardest logic
 (reconciliation, recurrence rollover, conflict resolution) be unit tested
-fast and in isolation, independent of SwiftData, networking, or the
+fast and in isolation, independent of storage, networking, or the
 simulator. The same split applies to avatar generation: deciding *what*
 an avatar should look like (initials + color, from plain data) is a pure
-`Domain/` function and gets the same fast unit tests; actually
-*rasterizing* that into image bytes needs SwiftUI/UIKit, so it lives in
-its own `Rendering/` layer instead — see "Default avatar generation"
-below.
+Domain function and gets the same fast unit tests; actually *rasterizing*
+that into image bytes needs the UI frameworks, so it lives in its own
+Rendering layer instead — see "Default avatar generation" below.
 
 ## Data model
 
-### RecurrenceRule (how often, not a fixed "weekly")
+### Recurrence rule (how often, not a fixed "weekly")
 A recurring template's cadence is **unit + interval**, not a hardcoded
 week — weekly is just `{ unit: .week, interval: 1 }`, and it's the
 default a new template gets unless the user picks something else:
@@ -70,7 +54,7 @@ asks for that, and the "least code that meets the criteria" principle
 (`development-guidelines.md`) argues against building pattern-matching
 machinery nobody's asked for yet.
 
-### TodoItem (the one thing that gets synced)
+### Todo item (the one thing that gets synced)
 | Field                 | Type      | Notes |
 |------------------------|-----------|-------|
 | `id`                   | `UUID`    | See deterministic-ID rule below for recurring instances |
@@ -94,7 +78,7 @@ profile cache below** — you can only assign to someone whose `profile`
 has actually been seen (which always includes yourself, since your own
 profile is seeded on login — see "Default avatar generation" below), not
 an arbitrary allowlist entry that's never signed in or connected.
-`assignedToSub` is just another field on `TodoItem`, so it syncs and
+`assignedToSub` is just another field on a todo item, so it syncs and
 resolves conflicts via the exact same last-write-wins rule as everything
 else (sync-protocol-design.md) — reassigning a todo is no different, in
 protocol terms, from renaming it. Scope note: this only adds assignment
@@ -104,27 +88,27 @@ since nothing has asked for a template-level default yet (per
 development-guidelines.md's "least code that meets the criteria," that's
 not built speculatively).
 
-### RecurringTemplate (the recurring definition, not an instance)
+### Recurring template (the recurring definition, not an instance)
 | Field              | Type             | Notes |
 |--------------------|------------------|-------|
 | `id`               | `UUID`           | |
 | `title`             | `String`         | |
 | `order`             | `Int`            | display ordering |
-| `recurrenceRule`    | `RecurrenceRule` | defaults to weekly (`{ unit: .week, interval: 1 }`) unless the user chooses otherwise |
+| `recurrenceRule`    | recurrence rule (above) | defaults to weekly (`{ unit: .week, interval: 1 }`) unless the user chooses otherwise |
 | `anchorDate`        | `Date`           | date-only (see "Dates and time zones"): the day periods are counted from — the creation day, or a start date the user picked (possibly in the future). Moved only when the recurrence rule changes (see "Change the recurrence interval" below); because the move is itself a synced field change, period computation stays deterministic across devices |
 | `isReanchored`      | `Bool`           | set when a rule change moved `anchorDate` (an already-started template); synced. The UI shows "Next: <anchorDate>" for these and "Starts <anchorDate>" only for a future start date the user picked. Changing to the rule already set is a no-op |
 | `isActive`          | `Bool`           | paused — stops future rollover without removing it from the management list or touching already-created instances |
-| `isDeleted`         | `Bool`           | tombstone — permanently removed, same pattern as `TodoItem.isDeleted` below |
-| `updatedAt`         | `Date`           | same conflict-resolution treatment as TodoItem |
-| `updatedByPeerId`   | `String`         | same conflict-resolution treatment as TodoItem |
+| `isDeleted`         | `Bool`           | tombstone — permanently removed, same pattern as a todo item's `isDeleted` below |
+| `updatedAt`         | `Date`           | same conflict-resolution treatment as a todo item |
+| `updatedByPeerId`   | `String`         | same conflict-resolution treatment as a todo item |
 
 ## Maintaining the recurring template set
 There is no admin/permission concept anywhere in this design — **any
 signed-in family member can add, edit, pause, or remove items in the
 recurring set, and choose or change each one's recurrence interval** —
 the same trust level they already have over ad-hoc todos.
-`RecurringTemplate` changes are family content like everything else, so
-they sync over the exact same `publish`/`full_state` path as `TodoItem`
+Recurring template changes are family content like everything else, so
+they sync over the exact same `publish`/`full_state` path as todo items
 (see sync-protocol-design.md) and resolve with the identical
 last-write-wins merge rule — no special-casing needed, including for
 `recurrenceRule` itself (it's just another field on the template).
@@ -132,7 +116,7 @@ last-write-wins merge rule — no special-casing needed, including for
 UI: a distinct "Manage Recurring Todos" screen, separate from the
 combined list the user checks items off on day-to-day (that list only
 ever shows *instances*, not templates). From it:
-- **Add**: creates a new `RecurringTemplate` (title + order,
+- **Add**: creates a new recurring template (title + order,
   `recurrenceRule` defaulting to weekly unless the user picks a different
   unit/interval, `anchorDate` = today or the user's chosen start date,
   `isActive = true`) and immediately runs the rollover routine for just
@@ -140,7 +124,7 @@ ever shows *instances*, not templates). From it:
   its start date is in the future) rather than waiting for the next period
   boundary.
 - **Edit title/order**: updates the template going forward only. A
-  `TodoItem` instance snapshots its `title` at creation time (same as an
+  todo instance snapshots its `title` at creation time (same as an
   ad-hoc item) rather than live-joining to the template — so renaming a
   template doesn't retroactively rewrite what a past or current period's
   instance displayed; the new title takes effect starting the next period
@@ -181,18 +165,18 @@ problem.
 All dates/times are stored and transmitted in **UTC**; only the UI uses the
 local time zone. Recurrence uses **date-only** values (`anchorDate`, period
 starts, `periodEnd`): a calendar day stored as UTC midnight of that Y-M-D.
-All `Domain/` date math uses a Gregorian calendar pinned to UTC (POSIX
-locale), never `Calendar.current`. The app layer converts "now" into the
-user's local calendar day and passes it into `Domain` as `today`. Every device
+All Domain date math uses a Gregorian calendar pinned to UTC (POSIX
+locale), never the device's current calendar. The app layer converts "now"
+into the user's local calendar day and passes it into Domain as "today". Every device
 therefore computes identical periods and IDs, and each resets at its own
 local midnight.
 
 ## Recurrence rollover — deterministic instance IDs
-Every time the app becomes active (foreground, local midnight via
-`significantTimeChangeNotification`, or a background sync pass), and for
-every active, non-deleted `RecurringTemplate` with `anchorDate <= today`, it
+Every time the app becomes active (foreground, local midnight via the
+system's significant-time-change signal, or a background sync pass), and for
+every active, non-deleted recurring template with `anchorDate <= today`, it
 computes the template's **current period** `[start, end)` and ensures a
-`TodoItem` instance exists for `(templateId, start)`.
+todo instance exists for `(templateId, start)`.
 
 Periods start at `anchorDate + n × interval` units and are computed from the
 anchor directly each time, never chained:
@@ -209,8 +193,8 @@ the current period is created; missed periods are not backfilled.
 **Critical design point, unchanged from the original weekly-only
 design:** derive the instance's `id` deterministically from `(templateId,
 periodIdentifier)` — UUID v5 under a fixed, hard-coded namespace UUID, with
-name = UTF-8 of `templateId.uuidString.lowercased() + "|" +
-periodIdentifier` — rather than a random UUID. The exact bytes matter:
+name = UTF-8 of the lowercased template id, then `|`, then the
+period identifier — rather than a random UUID. The exact bytes matter:
 every device must produce the same id. Two family members' phones
 independently rolling over the same period while both offline will then
 generate items with the *same id*, so when they reconnect, reconciliation
@@ -240,13 +224,13 @@ pictures:
 | Field              | Type      | Notes |
 |---------------------|-----------|-------|
 | `sub`               | `String`  | matches `updatedByPeerId`/the sync protocol's `sub` |
-| `displayName`       | `String`  | from the most recently merged `ProfileDTO` for this `sub` |
-| `avatarImageData`   | `Data?`   | a small (128x128, JPEG) image, from the most recently merged `ProfileDTO`; `nil` only until the very first profile for this `sub` arrives |
-| `updatedAt`         | `Date`    | the profile merge rule's own clock (sync-protocol-design.md) — not the same as `TodoItem.updatedAt`, just the same *kind* of field |
+| `displayName`       | `String`  | from the most recently merged profile for this `sub` |
+| avatar image        | bytes, optional | a small (128x128, JPEG) image, from the most recently merged profile; absent only until the very first profile for this `sub` arrives |
+| `updatedAt`         | `Date`    | the profile merge rule's own clock (sync-protocol-design.md) — not the same as a todo item's `updatedAt`, just the same *kind* of field |
 | `isSelf`            | `Bool`    | true for this device's own entry |
 | `isCustomAvatar`    | `Bool`    | **local-only, never synced** — true once this device's own user has uploaded a real photo, so a later display-name change (e.g. recovered from a peer) doesn't silently regenerate and overwrite it. Meaningless/unused for any `sub` other than your own. |
 
-Use this to resolve a `TodoItem.updatedByPeerId`/`assignedToSub` (or any
+Use this to resolve a todo item's `updatedByPeerId`/`assignedToSub` (or any
 `sub`) to a name and picture in the UI ("Mom completed Groceries," an
 assignment picker listing known members with their avatars); fall back to
 a generic placeholder for any `sub` not yet in the cache. This table is
@@ -267,7 +251,7 @@ sure that publish always has something to send:
    your own profile after a re-login," sync-protocol-design.md).
 2. **Only if still no avatar is known locally for this `sub` after
    that**, generate the default:
-   - **`Domain/AvatarPlan.swift` (pure, unit-testable)**: given whatever
+   - **Plan the avatar (pure Domain logic, unit-tested)**: given whatever
      `displayName` is now known and the `sub`, compute the initials
      (first letter of the first word and first letter of the last word,
      uppercased; a single word → just its first letter) and a
@@ -279,11 +263,10 @@ sure that publish always has something to send:
      sync-protocol-design.md), fall back to the first letter of the
      allowlisted email as a last resort, and regenerate properly once a
      real name resolves.
-   - **`Rendering/AvatarRenderer.swift` (SwiftUI, not unit-tested the
-     same way)**: take that `(initials, colorIndex)` plan and render it
-     as a SwiftUI view (a `Circle`/`RoundedRectangle` fill plus centered
-     `Text`), rasterize with `ImageRenderer` (iOS 16+) at a fixed 128x128
-     pixel output, and compress to JPEG — this is genuinely on-device
+   - **Render it (Rendering layer, not unit-tested the same way)**: draw
+     that initials-and-color plan as a filled shape with centered text,
+     rasterize it on-device at a fixed 128x128 pixel output, and compress
+     to JPEG — this is genuinely on-device
      generation, not a server-rendered image, per the feature request.
    - Store the result locally, with `isCustomAvatar = false`.
 3. **Either way** — just-generated, just-recovered, or already stored
@@ -304,7 +287,7 @@ if the display name changes later.
 ## Sign-in and session states
 The rules (what gates what, and why) live in auth-design.md's "Session
 expiry and re-verification"; the design and UI states live in
-`2026-12-23-ios-sign-in-design.md`. In short, the app is in one of three
+2026-12-23-ios-sign-in-design.md. In short, the app is in one of three
 states:
 - **Signed out** (with an optional message): no stored session, or a 403
   forced a sign-out. The sign-in screen shows; no todo data is visible.
@@ -312,18 +295,18 @@ states:
   whose token has expired, found before the first frame or on becoming
   active after a real trip to the background (not on every activation,
   because the Apple sheet itself makes the app briefly inactive). The
-  verify screen shows; the list is never shown until the Apple sheet +
-  `/auth/sign-in` succeeds.
+  verify screen shows; the list is never shown until Apple's sign-in sheet
+  and `POST /auth/sign-in` succeed.
 - **Signed in**: an unexpired session; the list shows as before.
 
 The gate decision comes synchronously from the Keychain at launch, so
 there's no loading state. There are no timers: a token that expires while
 the list is open changes nothing on screen.
 
-**Gating changes.** Every *user* mutation awaits verification at the
-models' existing single mutation choke point, before the store is
-touched. A valid token returns `true`
-immediately; an expired one runs the Apple sheet + `/auth/sign-in`. A
+**Gating changes.** Every *user* mutation awaits verification at the single
+point where every change passes through the screen models, before the
+store is touched. A valid token returns `true`
+immediately; an expired one runs Apple's sign-in sheet and `POST /auth/sign-in`. A
 cancel or network failure returns `false` before anything changes, so
 nothing needs rolling back. Concurrent calls share one in-flight
 verification (one Apple sheet for two quick changes). Rollover is system work and is
@@ -333,14 +316,14 @@ acceptance tests could cover.
 
 ## Keychain / logout wipe
 The Keychain holds the session record (relay token, its expiry, `sub`)
-and the `fullName` captured on first authorization (see auth-design.md),
+and the name Apple shares on first sign-in (see auth-design.md),
 accessible only after first unlock and only on this device. Never todo content in
 Keychain. A 403 on re-verification clears this record and returns to
 sign-in, but it leaves local data on disk, hidden behind sign-in, until
 logout (#21) adds the wipe below. On logout:
 1. Delete the Keychain session record and captured name (and any Apple credential state).
-2. Delete the entire local persistence store (drop the SwiftData/Core Data
-   store file, not just its rows) so no residual todo content survives on
+2. Delete the entire local persistence store (the whole store, not just
+   its rows) so no residual todo content survives on
    disk.
 3. Disconnect any open relay WebSocket connection immediately.
 4. Return the app to the signed-out/login screen.

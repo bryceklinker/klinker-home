@@ -23,9 +23,9 @@ keep that exception as narrow as the problem it solves.
 
 ### Layer 1 — multi-peer sync integration suite (XCTest, no UI driving)
 An XCTest target that instantiates multiple in-process "virtual peers" —
-each one the real `Domain`/`Sync` Swift code (`ios-app-design.md`,
-`sync-protocol-design.md`), the same code the real UI calls, just driven
-directly rather than through SwiftUI taps. Each peer authenticates (see
+each one the app's real domain and sync code (ios-app-design.md,
+sync-protocol-design.md), the same code the real UI calls, just driven
+directly rather than through UI taps. Each peer authenticates (see
 "Test identities" below) and connects to the **real deployed `dev`**
 relay and auth API over the real network. A test publishes a change from
 one peer and asserts the others converge to it, exercising the actual
@@ -48,7 +48,7 @@ the other simulator. This is "run what ships" in the fullest sense
 of Apple's real servers.
 
 ## The test-auth bypass — scoped tightly, documented loudly
-- **One additional endpoint on the auth API** (`backend-relay-design.md`),
+- **One additional endpoint on the auth API** (backend-relay-design.md),
   shipped in the **same container image** as production (no separate
   build/artifact — "build once, promote the same artifact" still holds).
   It is reachable only when `ALLOW_TEST_AUTH=true`; absent that, the route
@@ -77,7 +77,7 @@ of Apple's real servers.
   "discipline vs. technical enforcement" tradeoff the human chose
   discipline-only for on branch protection; here, given how central
   "only approved people ever get in" is to this app's entire point
-  (`auth-design.md`), a cheap, codified guard is worth having. Treat a
+  (auth-design.md), a cheap, codified guard is worth having. Treat a
   misconfigured `ALLOW_TEST_AUTH` as the single worst possible bug this
   project could ship, and design the guard accordingly. This guard belongs to
   #10, where the stacks are defined; the local API the verify script starts
@@ -86,7 +86,7 @@ of Apple's real servers.
   a dedicated build configuration used for UI testing (Debug-based, with
   a compilation condition that turns the path on): an alternate login path
   that calls the test-auth endpoint instead of Apple's sheet. The
-  acceptance and screenshot schemes test with it. This is the one piece of the app
+  acceptance and screenshot suites test with it. This is the one piece of the app
   that genuinely isn't byte-for-byte the Release build; the Release/App
   Store configuration never compiles this path in at all.
 - **The test secret** is never hardcoded in the app or the test suite's
@@ -100,19 +100,19 @@ and a dedicated test `familyId`), rather than reusing one fixed test
 account — this is the acceptance-testing principle of giving test data an
 explicit, unique identity so concurrent or repeated runs can't collide,
 applied here as "give the relay room its own identity per run," the same
-idea `.craft-code.yml`'s `acceptance_env.project_name` field exists for.
+idea the project's craft-code acceptance-environment name exists for.
 
 Notably, there is **no server-side state to reset between runs at all** —
 a direct, pleasant consequence of the relay's own no-persistence design
-(`sync-protocol-design.md`): there's simply nothing stored to clean up.
+(sync-protocol-design.md): there's simply nothing stored to clean up.
 The only state that can leak between runs is **local** (each simulator's
 on-device store). Increment 1 (local-only, no backend yet) handles it
-per test instead of per run: each XCUITest launches the app with
-`FAMILYSYNC_STORE_URL` pointing at a fresh store file and a fresh
-Keychain service (so no session leaks between tests; launch overrides are
+per test instead of per run: each UI test launches the app with
+`FAMILYSYNC_STORE_URL` pointing at a fresh store and a fresh Keychain
+namespace (so no session leaks between tests; launch overrides are
 honoured only in the UI-test build), on a dedicated
 "FamilySync Acceptance" simulator that nothing else installs onto (see
-`implementation-guidance.md`'s verify contract). Run the suite with the
+implementation-guidance.md's verify contract). Run the suite with the
 Mac awake: a host that sleeps mid-run produces "Timed out while
 synthesizing event" failures that are not app defects.
 
@@ -122,7 +122,7 @@ Bun API** that `scripts/verify.sh acceptance` (and `screenshots`, whose
 journey also signs in) starts and stops itself.
 Running the real API locally keeps the "real thing, not a code-level
 double" rule while nothing is deployed (decided in issue #20,
-`2026-12-23-ios-sign-in-design.md`). The script:
+2026-12-23-ios-sign-in-design.md). The script:
 - starts the API with test auth enabled, a per-run random test secret
   and signing key, a per-run family with one approved email, and a free
   port bound to loopback only, so the test route never listens on the LAN;
@@ -134,7 +134,7 @@ double" rule while nothing is deployed (decided in issue #20,
   artifact when the run fails.
 
 If `bun` is missing locally, the stage skips with a loud notice, per
-`implementation-guidance.md`'s graceful-degradation rule. In CI (`CI` or
+implementation-guidance.md's graceful-degradation rule. In CI (`CI` or
 `GITHUB_ACTIONS` set) a missing `bun` fails the stage instead, so CI can
 never go green without running the UI suites. Every test has a
 timeout, so a hung run fails with a diagnostic instead of holding the
@@ -142,7 +142,7 @@ simulator.
 
 Once `dev` is deployed, acceptance swaps to it. Acceptance tests then run
 against the `dev` Pulumi stack already planned
-(`infrastructure-design.md`'s "Environments" section) rather than standing
+(infrastructure-design.md's "Environments" section) rather than standing
 up and tearing down fresh infrastructure per run — cheaper and faster,
 consistent with the always-free-tier/low-ops bias already established, and
 safe specifically *because* per-run namespacing (above) means runs don't
@@ -151,7 +151,7 @@ need an isolated environment to avoid colliding with each other.
 ## Diagnosability — capture by default, not on retry
 Per-run, centralized in the test harness/fixture (never per-test opt-in):
 - **Application logs** from the auth API and whatever the relay exposes
-  (Azure Web PubSub's own diagnostic logs — see `observability-design.md`)
+  (Azure Web PubSub's own diagnostic logs — see observability-design.md)
   at debug-equivalent verbosity for the run.
   Against the local API, that's the API's structured log output, saved
   per run and kept when the run fails.
@@ -171,11 +171,11 @@ regression in its own right, not a tidy-up.
 
 ## CI wiring
 A third CI workflow, alongside verification CI and infra-deploy CI
-(`implementation-guidance.md`): **acceptance CI**, on `macos-latest`
+(implementation-guidance.md): **acceptance CI**, on `macos-latest`
 (needs the simulators), required on every PR touching app or backend code.
 Routed through the same single-entrypoint philosophy as everything else
 here — `scripts/verify.sh acceptance` runs both layers, and
-`.craft-code.yml`'s `commands.acceptance` points at it, kept distinct from
-`commands.test` (the fast inner-loop suite) since this is deliberately the
+the project's craft-code acceptance command points at it, kept distinct
+from its test command (the fast inner-loop suite) since this is deliberately the
 slower, outer-loop suite per `craft-code`'s own test/acceptance
 distinction.
