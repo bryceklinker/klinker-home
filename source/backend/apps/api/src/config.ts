@@ -9,17 +9,29 @@ function requiredString(name: string) {
   );
 }
 
-const appSettingsSchema = z.object({
-  APPLE_AUDIENCE: requiredString("APPLE_AUDIENCE"),
-  FAMILY_ID: requiredString("FAMILY_ID"),
-  FAMILY_ALLOWED_EMAILS: z.string().default(""),
-  RELAY_TOKEN_SIGNING_KEY: requiredString("RELAY_TOKEN_SIGNING_KEY"),
-  PORT: z.coerce
-    .number({ error: "PORT must be a positive integer" })
-    .int({ error: "PORT must be a positive integer" })
-    .positive({ error: "PORT must be a positive integer" })
-    .default(3000),
-});
+const appSettingsSchema = z
+  .object({
+    APPLE_AUDIENCE: requiredString("APPLE_AUDIENCE"),
+    FAMILY_ID: requiredString("FAMILY_ID"),
+    FAMILY_ALLOWED_EMAILS: z.string().default(""),
+    RELAY_TOKEN_SIGNING_KEY: requiredString("RELAY_TOKEN_SIGNING_KEY"),
+    PORT: z.coerce
+      .number({ error: "PORT must be a positive integer" })
+      .int({ error: "PORT must be a positive integer" })
+      .positive({ error: "PORT must be a positive integer" })
+      .default(3000),
+    ALLOW_TEST_AUTH: z
+      .string()
+      .optional()
+      .transform((value) => value === "true"),
+    TEST_AUTH_SECRET: z.string().default(""),
+  })
+  .refine(
+    (settings) => !settings.ALLOW_TEST_AUTH || settings.TEST_AUTH_SECRET.length > 0,
+    {
+      message: "TEST_AUTH_SECRET is not configured (required when ALLOW_TEST_AUTH=true)",
+    },
+  );
 
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 

@@ -1,4 +1,5 @@
 import { Server } from "../src/server";
+import type { TestAuthSettings } from "../src/server";
 import { createTestSignInDependencies } from "./testSignInDependencies";
 import type {
   TestSignInDependencies,
@@ -15,9 +16,10 @@ export type TestServerHandle = {
 
 export async function startTestServer(
   overrides: TestSignInDependenciesOverrides = {},
+  testAuth?: TestAuthSettings,
 ): Promise<TestServerHandle> {
   const deps = await createTestSignInDependencies(overrides);
-  const server = new Server(deps);
+  const server = new Server(deps, testAuth);
   server.listen(0);
 
   return {

@@ -1,5 +1,7 @@
 export { signIn } from "./useCases/signIn";
 export type { SignInDependencies, SignInInput, SignInResult } from "./useCases/signIn";
+export { testSignIn } from "./useCases/testSignIn";
+export type { TestSignInDependencies, TestSignInInput } from "./useCases/testSignIn";
 export { createSignInDependencies } from "./useCases/createSignInDependencies";
 export type { SignInConfig } from "./useCases/createSignInDependencies";
 export type { AllowlistSource } from "./ports/AllowlistSource";
