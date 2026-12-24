@@ -16,7 +16,7 @@ struct AuthConfiguration {
             throw MissingAuthBaseURL()
         }
         self.baseURL = baseURL
-        sessionStore = environment["FAMILYSYNC_KEYCHAIN_SERVICE"].map(KeychainSessionStore.init(service:))
+        sessionStore = environment["FAMILYSYNC_KEYCHAIN_SERVICE"].map { KeychainSessionStore(service: $0) }
             ?? KeychainSessionStore()
     }
 }

@@ -3,20 +3,28 @@ import UIKit
 
 struct AppleAuthenticator: Authenticator {
     let client: AuthAPIClient
+    let store: KeychainSessionStore
 
     func authenticate() async -> AuthOutcome {
         switch await AppleIDAuthorization.request() {
-        case let .success(credential): await signIn(with: credential)
+        case let .success(credential):
+            await signIn(identityToken: credential.identityToken, sub: credential.user, fullName: credential.fullName)
         case let .failure(error): Self.outcome(for: error)
         }
     }
 
-    private func signIn(with credential: ASAuthorizationAppleIDCredential) async -> AuthOutcome {
-        guard let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
-            return .unreachable
-        }
-        let displayName = Self.displayName(of: credential.fullName)
-        return await client.signIn(identityToken: token, sub: credential.user, displayName: displayName)
+    func signIn(identityToken: Data?, sub: String, fullName: PersonNameComponents?) async -> AuthOutcome {
+        let displayName = Self.displayName(of: fullName)
+        capture(displayName, for: sub)
+        guard let token = identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { return .unreachable }
+        return await client.signIn(identityToken: token, sub: sub, displayName: displayName)
+    }
+
+    /// Why: Apple sends the name only on the first authorization, so it's kept before the backend
+    /// answers. A Keychain refusal loses it, but must not block signing in; the session still carries it.
+    private func capture(_ displayName: String?, for sub: String) {
+        guard let displayName else { return }
+        try? store.save(CapturedName(sub: sub, displayName: displayName))
     }
 
     static func outcome(for error: any Error) -> AuthOutcome {

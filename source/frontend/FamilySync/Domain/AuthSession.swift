@@ -11,7 +11,17 @@ struct AuthSession: Codable, Equatable, Sendable {
     }
 
     func inheritingName(from existing: AuthSession?) -> AuthSession {
-        guard displayName == nil, let existing, existing.sub == sub else { return self }
-        return AuthSession(sub: sub, relayToken: relayToken, expiresAt: expiresAt, displayName: existing.displayName)
+        guard let existing, let name = existing.displayName else { return self }
+        return inheritingName(captured: CapturedName(sub: existing.sub, displayName: name))
     }
+
+    func inheritingName(captured: CapturedName?) -> AuthSession {
+        guard displayName == nil, let captured, captured.sub == sub else { return self }
+        return AuthSession(sub: sub, relayToken: relayToken, expiresAt: expiresAt, displayName: captured.displayName)
+    }
+}
+
+struct CapturedName: Codable, Equatable, Sendable {
+    let sub: String
+    let displayName: String
 }
