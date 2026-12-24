@@ -9,7 +9,7 @@ function requiredString(name: string) {
   );
 }
 
-const appSettingsSchema = z
+const AppSettingsSchema = z
   .object({
     APPLE_AUDIENCE: requiredString("APPLE_AUDIENCE"),
     FAMILY_ID: requiredString("FAMILY_ID"),
@@ -34,10 +34,10 @@ const appSettingsSchema = z
     },
   );
 
-export type AppSettings = z.infer<typeof appSettingsSchema>;
+export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 export function loadAppSettings(env: Env = process.env): AppSettings {
-  const result = appSettingsSchema.safeParse(env);
+  const result = AppSettingsSchema.safeParse(env);
   if (!result.success) {
     const message = result.error.issues.map((issue) => issue.message).join("; ");
     throw new Error(message);

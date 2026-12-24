@@ -20,7 +20,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.test.ts"],
+    files: ["**/*.spec.ts"],
     rules: {
       "max-lines-per-function": "off",
     },

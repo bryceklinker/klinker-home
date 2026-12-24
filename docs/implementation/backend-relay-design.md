@@ -14,13 +14,100 @@ infrastructure-design.md. This doc covers the component shape itself,
 compared across the two provider options on the table.
 
 ## Decision: Azure
-Azure is the chosen cloud provider. The backend is three Azure services:
+Azure is the chosen cloud provider. The backend is four Azure services:
 
 | Piece | Service | Role |
 |---|---|---|
 | Auth API | **Azure Container Apps**, running a **Bun**-based container | hosts the stateless `/auth/sign-in` endpoint (auth-design.md) — a plain container, scales to zero when idle. Bun as the runtime decides the auth API's language is TypeScript/JavaScript, which in turn is why Pulumi's own program also uses TypeScript (infrastructure-design.md) — one toolchain for the whole backend+infra side. Code is organized as a small `source/backend/` workspace (apps/packages) rather than one flat package — see `backend-project-structure.md`. |
-| Relay / room broker | **Azure Web PubSub** | a managed pub/sub-over-WebSocket service; its "group" concept maps directly onto "a room = a `familyId`" (sync-protocol-design.md) — connection management, group broadcast, and client auth are built in, no custom room-tracking code needed |
+| Relay / room broker | **Azure Web PubSub** | a managed pub/sub-over-WebSocket service; its "group" concept maps directly onto "a room = a `familyId`" (sync-protocol-design.md) — connection management, group broadcast, and client auth are built in, no custom room-tracking code needed. Clients open their WebSocket directly against this service, never against `apps/relay` — see "The relay app is an event-handler webhook, not a WebSocket server" below for what `apps/relay` actually is. |
+| Relay event handler | **Azure Container Apps**, running a second **Bun**-based container (`apps/relay`) | the webhook Azure Web PubSub calls for connection lifecycle and message events — see below. Same deployable shape as the auth API (plain container, scales to zero), just a second Container App. |
 | Allowlist secrets manager | **Azure Key Vault** | holds the allowlist (auth-design.md); a managed identity on the Container App gets RBAC read access to the specific secret |
+
+### The relay app is an event-handler webhook, not a WebSocket server
+`source/backend/apps/relay` does not terminate any client WebSocket itself.
+Azure Web PubSub owns every client connection directly (that's the point of
+"connection management... built in" above); `apps/relay` is a plain HTTP
+app — same Elysia-based shape as `apps/api` — that Web PubSub calls back
+over HTTP, as **CloudEvents**, for `connect`/`connected`/`disconnected`
+system events and for every application message a client sends
+(`azure.webpubsub.user.*`). Concretely:
+- An `OPTIONS` preflight (carrying a `WebHook-Request-Origin` header) lets
+  Azure register the webhook URL as valid; `apps/relay` answers with
+  `WebHook-Allowed-Origin: *`, the same handshake Microsoft's own
+  `@azure/web-pubsub-express` package implements.
+- `connect` is accepted unconditionally — at this point the connection
+  hasn't sent its `auth` envelope yet, so `familyId` isn't known and there's
+  nothing to validate.
+- `connected`/`disconnected` are no-ops: Web PubSub removes a disconnected
+  connection from its groups automatically, so there's no cleanup to do.
+- Every `azure.webpubsub.user.*` event carries one wire envelope (the same
+  `{ type, payload, timestamp }` shape sync-protocol-design.md defines) in
+  its body; `apps/relay` parses it, and the routing decision (validate-and-
+  join vs. forward-vs-reject) happens in `packages/core`'s
+  `handleRelayMessage` use case, with `apps/relay` staying the thin
+  event-in/use-case/event-out transform `backend-project-structure.md`
+  describes for `apps/api`.
+- The webhook's own HTTP response to a message event is always an empty
+  200 (or 400 for a malformed request) — it is never used as a reply
+  channel. Every actual send to a client (`auth_ok`, a forwarded envelope,
+  a close) goes through the Web PubSub REST API instead (via the
+  `@azure/web-pubsub` SDK, wrapped by `packages/core`'s `RelayRoomPort`),
+  so there is exactly one code path that ever puts bytes on a connection,
+  regardless of which event triggered it.
+- Dependency choice: `@azure/web-pubsub` (the service-management SDK: group
+  membership, send-to-connection/group, close) is a `packages/core`
+  dependency, since those operations are the core's infrastructure need
+  regardless of what triggers the relay, exactly like
+  `AppleJwksHttpClient` living in `packages/core` for the auth API.
+  `@azure/web-pubsub-express` is deliberately **not** used — it's Express
+  middleware-shaped, and this backend standardized on Elysia; the CloudEvents
+  header/body parsing `apps/relay` needs is small enough to write directly
+  against the standard `Request`/`Response` Elysia already hands it.
+- Authenticity of the webhook call itself relies on the registered endpoint
+  being a long, effectively-secret URL plus the `WebHook-Request-Origin`
+  preflight above — `apps/relay` does not verify the CloudEvents
+  `ce-signature` header (an HMAC over the connection id using the Web
+  PubSub access key). This matches `@azure/web-pubsub-express` itself,
+  which reads that header into its request context but never checks it.
+  This is a deliberate, bounded risk: the webhook transport is operational
+  plumbing, not the security boundary — that boundary is the relay JWT
+  check below, which runs regardless of how the message reached
+  `handleRelayMessage`.
+
+### Single room per deployment
+Each deployment of this backend serves exactly one family — `apps/api`'s
+own config has a single `FAMILY_ID`, not a list, and every relay token it
+ever issues carries that same `familyId` claim. `apps/relay` is configured
+with that identical `FAMILY_ID` value, and treats it as the one Web PubSub
+group that exists for the deployment's lifetime: `auth` joins a connection
+to the group named by the *token's* `familyId` claim (trusting the token,
+per auth-design.md's "Relay token validation"), and every later envelope
+from that connection is routed by checking whether its connection id is
+already a member of that same configured group — using Web PubSub's group
+membership itself as the "has this connection authed" signal, so the relay
+tracks no additional state of its own. Forwarding excludes the sender via
+Web PubSub's own `excludedConnections` broadcast parameter (not a
+client-side filter) — one REST call reaches every other member of the
+group in a single hop.
+
+### Relay token signing-key sourcing
+`apps/relay` reads `RELAY_TOKEN_SIGNING_KEY` from its own environment,
+under the identical variable name `apps/api` uses — both processes must
+hold the exact same HS256 key material, since one signs and the other
+verifies. Provisioning that same secret value into both Container Apps'
+environments is a Pulumi/infrastructure concern (infrastructure-design.md),
+not addressed in this doc.
+
+### Deferred: accurate peer presence
+`auth_ok`'s `connectedPeers` (sync-protocol-design.md) is always returned
+as an empty array by this implementation, and no `presence` event is
+broadcast when a peer connects or disconnects. Enumerating a Web PubSub
+group's live membership accurately on every `auth_ok`, and announcing
+membership changes to already-connected peers, is a real feature, but
+none of this issue's acceptance criteria require it — it's deliberately
+deferred, not an oversight, and can be picked up as a follow-up if member
+presence turns out to matter before `request_full_state`/`full_state`
+reconciliation alone proves insufficient.
 
 All three, plus the Pulumi state backend storage, are chosen and sized
 specifically to lean on Azure's **Always Free** tier wherever one exists —

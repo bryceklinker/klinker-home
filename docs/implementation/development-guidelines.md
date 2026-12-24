@@ -158,6 +158,44 @@ the rest of these docs already assume.
   ladder over it starts appearing in a second place, that's the
   duplicated-switch smell; consolidate it rather than copying it.
 
+## Naming conventions
+Three narrow, mechanical naming rules for the backend (Bun/TypeScript)
+side, beyond the complexity and separation-of-concerns rules above —
+adopted directly as PR feedback rather than designed up front, worth
+stating here so later code follows them without re-litigating. None is
+linter-enforced today (the "Enforcement" section below is about the
+complexity thresholds above, not these) — a reviewer catching a drift
+from any of them is the actual check, same as for any other naming
+convention in this repo:
+- **Zod schema constants are PascalCase** (e.g. `SignInRequestSchema`,
+  `RelayEnvelopeSchema`, `AppSettingsSchema`), not camelCase. A Zod schema
+  is a reusable type-level construct — it has an inferred `type` sitting
+  right next to it (`z.infer<typeof X>`) — so naming it like the type it
+  stands in for, not like an ordinary value, keeps the two visually paired
+  at every call site and distinguishes it at a glance from the plain
+  functions and values around it.
+- **TypeScript test files use the `.spec.ts` suffix, not `.test.ts`**, and
+  drop any qualifier infix the file under test might suggest — plain
+  `<Name>.spec.ts` only, so `auth-controller.spec.ts` and
+  `web-pub-sub-controller.spec.ts`, not `auth-controller.http.spec.ts` or
+  `web-pub-sub-controller.http.spec.ts`. The qualifier (what kind of test
+  it is — HTTP-level, unit-level, whatever) isn't load-bearing for the
+  glob or the reader and just adds a word to parse; one suffix, with
+  nothing appended to it, is one less thing a reader has to notice varies
+  from file to file. `bun test` itself already treats
+  `.test.ts`/`.spec.ts` identically, so this is purely a
+  human-readability convention, not a runner requirement.
+- **TypeScript file names are kebab-case** (e.g. `static-allowlist-source.ts`,
+  `relay-envelope.ts`, `web-pub-sub-controller.ts`), not camelCase or
+  PascalCase — this is about the file on disk only, not what it exports:
+  a file can still export a PascalCase class (`WebPubSubRoomAdapter`) or
+  a camelCase function (`handleRelayMessage`) under a kebab-case name
+  (`web-pub-sub-room-adapter.ts`, `handle-relay-message.ts`). Directory
+  names are unaffected by this rule (`useCases/`, `controllers/`, etc.
+  stay as they are) — this is purely about the leaf file name, the one
+  thing a case-sensitive filesystem and a quick glance at an import path
+  both have to deal with letter-by-letter.
+
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2
 CI gate (`CONTRIBUTING.md`), run via the single `scripts/verify.sh lint`
