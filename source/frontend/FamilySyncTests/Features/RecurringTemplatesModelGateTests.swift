@@ -65,3 +65,17 @@ func givenVerified_whenTemplateChangeAttempted_thenAppliedAfterOneVerification(c
     #expect(try gated.stored() != gated.seeded)
     #expect(gated.verifier.callCount == 1)
 }
+
+@MainActor
+@Test func givenTemplateRenamedWhileVerifying_whenMoved_thenRenameKept() async throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    let first = sampleTemplate(anchor: day(2026, 12, 10))
+    try store.upsert(first)
+    try store.upsert(sampleTemplate(anchor: day(2026, 12, 10)).edited(by: stamp) { $0.order = 1 })
+    let renamed = first.edited(by: stamp) { $0.title = "Feed the cat" }
+    let context = try makeContext(store: store) { (try? store.upsert(renamed)) != nil }
+    let templates = RecurringTemplatesModel(context: context)
+    templates.reload()
+    await templates.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+    #expect(templates.templates.map(\.title) == ["Water plants", "Feed the cat"])
+}

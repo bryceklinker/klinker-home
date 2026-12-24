@@ -41,10 +41,10 @@ final class RecurringTemplatesModel {
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) async {
-        var reordered = templates
-        reordered.move(fromOffsets: source, toOffset: destination)
-        let stamp = context.stamp
         await perform {
+            var reordered = try storedTemplates()
+            reordered.move(fromOffsets: source, toOffset: destination)
+            let stamp = context.stamp
             for (order, template) in reordered.enumerated() where template.order != order {
                 try context.store.upsert(template.edited(by: stamp) { $0.order = order })
             }
@@ -94,6 +94,10 @@ final class RecurringTemplatesModel {
         }
     }
 
+    private func storedTemplates() throws -> [RecurringTemplate] {
+        try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
+    }
+
     @discardableResult
     private func perform(_ work: () throws -> Bool) async -> Bool {
         guard await context.ensureVerified() else { return false }
@@ -104,7 +108,7 @@ final class RecurringTemplatesModel {
     private func apply(_ work: () throws -> Bool) -> Bool {
         do {
             let isDone = try work()
-            templates = try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
+            templates = try storedTemplates()
             return isDone
         } catch {
             errorMessage = error.localizedDescription
