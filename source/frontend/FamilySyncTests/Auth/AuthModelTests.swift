@@ -11,20 +11,21 @@ private func session(name: String? = nil, token: String = "token-a", expiresAt: 
 @MainActor
 private final class Harness {
     let clock = FixedClock(now: launch)
-    let store = KeychainSessionStore(service: "com.klinker.familysync.tests.\(UUID().uuidString)")
+    let store = KeychainSessionStore(service: uniqueKeychainService())
     let authenticator: ScriptedAuthenticator
     let model: AuthModel
 
-    init(_ outcomes: AuthOutcome..., stored: AuthSession? = nil) throws {
+    init(_ outcomes: AuthOutcome..., stored: AuthSession? = nil, captured: CapturedName? = nil) throws {
         let clock = clock
         authenticator = ScriptedAuthenticator(outcomes)
         model = AuthModel(authenticator: authenticator, store: store, now: { clock.now })
         if let stored { try store.save(stored) }
+        if let captured { try store.save(captured) }
         model.checkSession()
     }
 
     deinit {
-        try? store.clear()
+        deleteKeychainItems(service: store.service)
     }
 
     func expireToken() {
@@ -117,6 +118,20 @@ private final class Harness {
     #expect(harness.model.state == .signedIn)
 }
 
+private let capturedBryce = CapturedName(sub: "sub-a", displayName: "Bryce")
+
+@MainActor @Test func givenANameCapturedByARejectedSignIn_whenALaterSignInHasNoName_thenTheSessionHasIt() async throws {
+    let harness = try Harness(.signedIn(session()), captured: capturedBryce)
+    await harness.model.signIn()
+    #expect(harness.store.load() == session(name: "Bryce"))
+}
+
+@MainActor @Test func givenANameCapturedForAnotherSub_whenSigningInWithoutName_thenTheSessionHasNoName() async throws {
+    let harness = try Harness(.signedIn(session()), captured: CapturedName(sub: "sub-b", displayName: "Ada"))
+    await harness.model.signIn()
+    #expect(harness.store.load() == session())
+}
+
 // MARK: - ensureVerified
 
 @MainActor @Test func givenValidSession_whenEnsuringVerified_thenTrueWithoutAuthenticating() async throws {
@@ -172,4 +187,13 @@ private final class Harness {
     #expect(await first.value)
     #expect(await second.value)
     #expect(await harness.authenticator.callCount == 1)
+}
+
+@MainActor @Test func givenReverifyRejected_whenSigningInLaterWithoutName_thenTheCapturedNameIsKept() async throws {
+    let harness = try Harness(.rejected, .signedIn(session()), stored: session(name: "Bryce"), captured: capturedBryce)
+    harness.expireToken()
+    #expect(await harness.model.ensureVerified() == false)
+    #expect(harness.store.capturedName() == capturedBryce)
+    await harness.model.signIn()
+    #expect(harness.store.load() == session(name: "Bryce"))
 }

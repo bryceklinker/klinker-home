@@ -10,8 +10,8 @@ private let session = AuthSession(
 )
 
 private func withStore(_ body: (KeychainSessionStore) throws -> Void) throws {
-    let store = KeychainSessionStore(service: "com.klinker.familysync.tests.\(UUID().uuidString)")
-    defer { try? store.clear() }
+    let store = KeychainSessionStore(service: uniqueKeychainService())
+    defer { deleteKeychainItems(service: store.service) }
     try body(store)
 }
 
@@ -56,5 +56,33 @@ private func withStore(_ body: (KeychainSessionStore) throws -> Void) throws {
         let defaults = UserDefaults.standard.dictionaryRepresentation().values.map { "\($0)" }
         #expect(store.load() == session)
         #expect(!defaults.contains { $0.contains(session.relayToken) })
+    }
+}
+
+private let capturedName = CapturedName(sub: "sub-a", displayName: "Bryce")
+
+@Test func givenSavedCapturedName_whenLoading_thenItRoundTrips() throws {
+    try withStore { store in
+        try store.save(capturedName)
+        #expect(store.capturedName() == capturedName)
+    }
+}
+
+@Test func givenSessionAndCapturedName_whenSessionIsCleared_thenCapturedNameRemains() throws {
+    try withStore { store in
+        try store.save(session)
+        try store.save(capturedName)
+        try store.clear()
+        #expect(store.load() == nil)
+        #expect(store.capturedName() == capturedName)
+    }
+}
+
+@Test func givenCapturedName_whenSavingASession_thenBothAreKept() throws {
+    try withStore { store in
+        try store.save(capturedName)
+        try store.save(session)
+        #expect(store.load() == session)
+        #expect(store.capturedName() == capturedName)
     }
 }

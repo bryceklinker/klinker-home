@@ -82,7 +82,7 @@ final class AuthModel {
     private func authenticate() async -> AuthOutcome {
         let outcome = await authenticator.authenticate()
         guard case let .signedIn(session) = outcome else { return outcome }
-        return persisted(session.inheritingName(from: store.load()))
+        return persisted(session.inheritingName(from: store.load()).inheritingName(captured: store.capturedName()))
     }
 
     // Why: a session the Keychain refused to hold isn't a sign-in; the person is told to retry.

@@ -69,7 +69,7 @@ private func authModel(environment: [String: String]) throws -> AuthModel {
     #if UITEST_BUILD
         let authenticator = TestAuthenticator(client: client, environment: environment)
     #else
-        let authenticator = AppleAuthenticator(client: client)
+        let authenticator = AppleAuthenticator(client: client, store: configuration.sessionStore)
     #endif
     let auth = AuthModel(authenticator: authenticator, store: configuration.sessionStore, now: { Date() })
     auth.checkSession()
