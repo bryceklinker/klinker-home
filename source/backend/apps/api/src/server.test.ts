@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { createTestSignInDependencies } from "../testing/testSignInDependencies";
 import { Server } from "./server";
-import type { TestAuthSettings } from "./server";
+import { startTestServer } from "../testing/testServer";
+import type { TestServerHandle } from "../testing/testServer";
 
 describe("Server", () => {
   let server: Server;
@@ -49,30 +50,22 @@ describe("Server", () => {
   describe("test auth startup warning", () => {
     const TEST_AUTH_WARNING =
       "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
+    let handle: TestServerHandle;
 
-    async function startCapturingLog(testAuth?: TestAuthSettings): Promise<string[]> {
-      const lines: string[] = [];
-      await server.stop(true);
-      server = new Server(await createTestSignInDependencies(), testAuth, (line) =>
-        lines.push(line),
-      );
-      server.listen(0);
-      return lines;
-    }
+    afterEach(async () => {
+      await handle.stop();
+    });
 
     it("logs a one-line warning when started with test auth enabled", async () => {
-      const lines = await startCapturingLog({
-        isEnabled: true,
-        secret: "test-auth-secret",
-      });
+      handle = await startTestServer({}, { isEnabled: true, secret: "test-auth-secret" });
 
-      expect(lines).toContain(TEST_AUTH_WARNING);
+      expect(handle.logLines).toContain(TEST_AUTH_WARNING);
     });
 
     it("logs no warning when started with test auth disabled", async () => {
-      const lines = await startCapturingLog();
+      handle = await startTestServer();
 
-      expect(lines).not.toContain(TEST_AUTH_WARNING);
+      expect(handle.logLines).not.toContain(TEST_AUTH_WARNING);
     });
   });
 });

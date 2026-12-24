@@ -7,9 +7,7 @@ import type {
 } from "./testSignInDependencies";
 
 export type TestServerHandle = {
-  server: Server;
   deps: TestSignInDependencies;
-  baseUrl: string;
   logLines: readonly string[];
   client: (path: string, init?: RequestInit) => Promise<Response>;
   stop: () => Promise<void>;
@@ -25,9 +23,7 @@ export async function startTestServer(
   server.listen(0);
 
   return {
-    server,
     deps,
-    baseUrl: server.baseUrl,
     logLines,
     client: (path, init) => fetch(`${server.baseUrl}${path}`, init),
     stop: () => server.stop(true),
