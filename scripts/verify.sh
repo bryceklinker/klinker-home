@@ -19,6 +19,7 @@ BACKEND_READY_SECONDS=30
 APPROVED_ACCEPTANCE_EMAIL=approved@acceptance.test
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FAST_STAGES=(format-check lint build test)
+TEST_AUTH_MARKERS=(test-sign-in TestAuthenticator TestSignInRequest FAMILYSYNC_TEST_)
 
 usage() {
   echo "usage: scripts/verify.sh [format-check|lint|build|test|acceptance|screenshots|archive]" >&2
@@ -308,7 +309,24 @@ ios_archive() {
   rm -rf "$ARCHIVE_PATH"
   generate_project && xcodebuild_pretty archive -project "$PROJECT" -scheme FamilySync -configuration Release \
     -destination generic/platform=iOS -archivePath "$ARCHIVE_PATH" -derivedDataPath DerivedData/Archive \
-    CODE_SIGNING_ALLOWED=NO
+    CODE_SIGNING_ALLOWED=NO &&
+    assert_no_test_auth "$ARCHIVE_PATH/Products/Applications/FamilySync.app"
+}
+
+# Why: the test-auth sign-in path must be compiled out of Release (sign-in design, criterion
+# 13). Every file in the bundle is scanned, since Debug-style builds keep the code in a dylib.
+assert_no_test_auth() {
+  local app="$1" file marker found markers=()
+  [[ -d "$app" ]] || { echo "test-auth check: no app at $app" >&2; return 1; }
+  for marker in "${TEST_AUTH_MARKERS[@]}"; do markers+=(-e "$marker"); done
+  found="$(find "$app" -type f -print0 | while IFS= read -r -d '' file; do
+    strings -a "$file" | grep -F "${markers[@]}" | sort -u | sed "s|^|  ${file#"$app"/}: |"
+  done)"
+  if [[ -n "$found" ]]; then
+    printf 'test-auth code found in %s (criterion 13):\n%s\n' "$app" "$found" >&2
+    return 1
+  fi
+  echo "test-auth check: none of ${TEST_AUTH_MARKERS[*]} in $app"
 }
 
 ios_stage() {
