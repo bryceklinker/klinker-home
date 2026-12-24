@@ -1,7 +1,8 @@
 import { Elysia } from "elysia";
 import { signIn } from "@family-sync/core";
-import type { SignInDependencies, SignInResult } from "@family-sync/core";
-import { signInRequestSchema, signInResponseSchema } from "@family-sync/models";
+import type { SignInDependencies } from "@family-sync/core";
+import { signInRequestSchema } from "@family-sync/models";
+import { parseJsonBody, rejectResponse, signInResultResponse } from "./signInHttp";
 
 export function createAuthController(deps: SignInDependencies) {
   return new Elysia({ name: "auth-controller" }).post("/auth/sign-in", ({ request }) =>
@@ -13,29 +14,7 @@ async function handleSignIn(
   deps: SignInDependencies,
   request: Request,
 ): Promise<Response> {
-  const input = await parseSignInRequest(request);
+  const input = await parseJsonBody(request, signInRequestSchema);
   if (!input) return rejectResponse();
-
-  const result = await signIn(deps, input);
-  if (!result.ok) return rejectResponse();
-
-  return buildSignInResponse(result);
-}
-
-async function parseSignInRequest(request: Request) {
-  const body = await request.json().catch(() => null);
-  const result = signInRequestSchema.safeParse(body);
-  return result.success ? result.data : null;
-}
-
-function buildSignInResponse(result: Extract<SignInResult, { ok: true }>): Response {
-  const validated = signInResponseSchema.parse({
-    relayToken: result.relayToken,
-    expiresAt: result.expiresAt,
-  });
-  return Response.json(validated);
-}
-
-function rejectResponse(): Response {
-  return new Response(null, { status: 403 });
+  return signInResultResponse(await signIn(deps, input));
 }
