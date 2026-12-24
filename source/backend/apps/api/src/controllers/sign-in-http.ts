@@ -1,14 +1,8 @@
 import type { SignInResult } from "@family-sync/core";
 import { SignInResponseSchema } from "@family-sync/models";
-import type { z } from "zod";
 
-export async function parseJsonBody<T>(
-  request: Request,
-  schema: z.ZodType<T>,
-): Promise<T | null> {
-  const body = await request.json().catch(() => null);
-  const result = schema.safeParse(body);
-  return result.success ? result.data : null;
+export function readJsonBody(request: Request): Promise<unknown> {
+  return request.json().catch(() => null);
 }
 
 export function signInResultResponse(result: SignInResult): Response {
