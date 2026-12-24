@@ -15,10 +15,15 @@ private final class Harness {
     let authenticator: ScriptedAuthenticator
     let model: AuthModel
 
-    init(_ outcomes: AuthOutcome..., stored: AuthSession? = nil, captured: CapturedName? = nil) throws {
+    convenience init(_ outcomes: AuthOutcome..., stored: AuthSession? = nil, captured: CapturedName? = nil) throws {
+        try self.init(outcomes, stored: stored, captured: captured, refusingSaves: false)
+    }
+
+    init(_ outcomes: [AuthOutcome], stored: AuthSession?, captured: CapturedName?, refusingSaves: Bool) throws {
         let clock = clock
+        let refusing = KeychainSessionStore(service: store.service, add: { _ in errSecNotAvailable })
         authenticator = ScriptedAuthenticator(outcomes)
-        model = AuthModel(authenticator: authenticator, store: store, now: { clock.now })
+        model = AuthModel(authenticator: authenticator, store: refusingSaves ? refusing : store, now: { clock.now })
         if let stored { try store.save(stored) }
         if let captured { try store.save(captured) }
         model.checkSession()
@@ -132,6 +137,13 @@ private let capturedBryce = CapturedName(sub: "sub-a", displayName: "Bryce")
     #expect(harness.store.load() == session())
 }
 
+@MainActor @Test func givenSignedOut_whenTheKeychainRefusesTheSession_thenUnreachableAndNothingSaved() async throws {
+    let harness = try Harness([.signedIn(session())], stored: nil, captured: nil, refusingSaves: true)
+    await harness.model.signIn()
+    #expect(harness.model.state == .signedOut(message: AuthMessage.unreachable))
+    #expect(harness.store.load() == nil)
+}
+
 // MARK: - ensureVerified
 
 @MainActor @Test func givenValidSession_whenEnsuringVerified_thenTrueWithoutAuthenticating() async throws {
@@ -196,4 +208,13 @@ private let capturedBryce = CapturedName(sub: "sub-a", displayName: "Bryce")
     #expect(harness.store.capturedName() == capturedBryce)
     await harness.model.signIn()
     #expect(harness.store.load() == session(name: "Bryce"))
+}
+
+@MainActor @Test func givenTokenExpired_whenKeychainRefusesRenewal_thenFalseWithErrorAndListStays() async throws {
+    let renewed = session(token: "token-b", expiresAt: launch + 2 * 86400)
+    let harness = try Harness([.signedIn(renewed)], stored: session(), captured: nil, refusingSaves: true)
+    harness.expireToken()
+    #expect(await harness.model.ensureVerified() == false)
+    #expect(harness.model.state == .signedIn)
+    #expect(harness.model.verificationError == AuthMessage.unreachable)
 }

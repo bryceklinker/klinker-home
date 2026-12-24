@@ -12,9 +12,13 @@ private enum KeychainAccount: String {
 
 struct KeychainSessionStore {
     let service: String
+    private let add: @Sendable (CFDictionary) -> OSStatus
 
-    init(service: String = "com.klinker.familysync.session") {
+    init(service: String = "com.klinker.familysync.session", add: @escaping @Sendable (CFDictionary) -> OSStatus = {
+        SecItemAdd($0, nil)
+    }) {
         self.service = service
+        self.add = add
     }
 
     func load() -> AuthSession? {
@@ -55,7 +59,7 @@ struct KeychainSessionStore {
         var item = query(account)
         item[kSecValueData as String] = try JSONEncoder().encode(value)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        try check(SecItemAdd(item as CFDictionary, nil))
+        try check(add(item as CFDictionary))
     }
 
     private func delete(_ account: KeychainAccount) throws {
