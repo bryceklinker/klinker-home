@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { signInResponseSchema } from "./signInResponse";
+import { SignInResponseSchema } from "./signInResponse";
 
-describe("signInResponseSchema", () => {
+describe("SignInResponseSchema", () => {
   it("accepts a relayToken and expiresAt", () => {
-    const result = signInResponseSchema.safeParse({
+    const result = SignInResponseSchema.safeParse({
       relayToken: "a-relay-token",
       expiresAt: "2026-01-01T01:00:00.000Z",
     });
@@ -12,7 +12,7 @@ describe("signInResponseSchema", () => {
   });
 
   it("rejects a body missing relayToken", () => {
-    const result = signInResponseSchema.safeParse({
+    const result = SignInResponseSchema.safeParse({
       expiresAt: "2026-01-01T01:00:00.000Z",
     });
 
@@ -20,7 +20,7 @@ describe("signInResponseSchema", () => {
   });
 
   it("rejects a body missing expiresAt", () => {
-    const result = signInResponseSchema.safeParse({ relayToken: "a-relay-token" });
+    const result = SignInResponseSchema.safeParse({ relayToken: "a-relay-token" });
 
     expect(result.success).toBe(false);
   });

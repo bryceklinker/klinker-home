@@ -158,6 +158,21 @@ the rest of these docs already assume.
   ladder over it starts appearing in a second place, that's the
   duplicated-switch smell; consolidate it rather than copying it.
 
+## Naming conventions
+Two more rules the backend's TypeScript enforces, beyond the complexity
+and separation-of-concerns rules above:
+- **Zod schema constants are PascalCase.** `SignInRequestSchema`, not
+  `signInRequestSchema` — the schema is a type-like value (it's the thing
+  `z.infer` derives a type from), so it reads the same way a type or
+  class name does, distinguishing it at a glance from the plain functions
+  and values around it.
+- **Test files are named `*.spec.ts`, not `*.test.ts`.** One suffix,
+  consistently, so a reader (or a glob in CI/lint config) never has to
+  check which of two synonyms a given file picked. Drop any qualifier
+  infix too — `authController.spec.ts`, not `authController.http.spec.ts`
+  — the qualifier isn't load-bearing for the glob or the reader and just
+  adds a word to parse.
+
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2
 CI gate (`CONTRIBUTING.md`), run via the single `scripts/verify.sh lint`
