@@ -117,13 +117,13 @@ What each stage does, per stack:
   own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
   for acceptance, a simulator log slice) as
   `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
-- **`acceptance` also needs Bun.** Until the `dev` stack exists (#10/#12),
+- **`acceptance` and `screenshots` also need Bun.** Until the `dev` stack exists (#10/#12),
   the stage starts the real Bun auth API from `source/backend` with test
   auth enabled and per-run secrets, points the UI tests at it, stops it on
   every exit path, and keeps its log as
-  `artifacts/acceptance/backend-<stamp>.log` when the run fails — see
+  `artifacts/<suite>/backend-<stamp>.log` when the run fails — see
   acceptance-testing-design.md's "Environment". If `bun` isn't installed,
-  the acceptance stage is skipped with a loud notice under the
+  those stages are skipped with a loud notice under the
   graceful-degradation rule below, even when Xcode is present.
 - **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side):
@@ -175,7 +175,7 @@ screenshots (`IOS_ACCEPTANCE_DESTINATION`, `IOS_SCREENSHOT_DESTINATION`).
 A simulator created during the job took about 25 minutes to install the
 app. xcodegen, swiftlint, swiftformat and xcbeautify come from Homebrew.
 
-Four parallel jobs, each one `scripts/verify.sh` call:
+Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs Bun (`oven-sh/setup-bun`, pinned by SHA), because the UI suites start the local auth API, and changes under `source/backend/**` trigger the workflow too:
 
 | Job | Command | Proves |
 | --- | --- | --- |

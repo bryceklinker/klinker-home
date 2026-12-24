@@ -106,7 +106,9 @@ a direct, pleasant consequence of the relay's own no-persistence design
 The only state that can leak between runs is **local** (each simulator's
 on-device store). Increment 1 (local-only, no backend yet) handles it
 per test instead of per run: each XCUITest launches the app with
-`FAMILYSYNC_STORE_URL` pointing at a fresh store file, on a dedicated
+`FAMILYSYNC_STORE_URL` pointing at a fresh store file and
+`FAMILYSYNC_KEYCHAIN_SERVICE` naming a fresh Keychain service (so no
+session leaks between tests; both are honoured only in `UITEST_BUILD`), on a dedicated
 "FamilySync Acceptance" simulator that nothing else installs onto (see
 `implementation-guidance.md`'s verify contract). Run the suite with the
 Mac awake: a host that sleeps mid-run produces "Timed out while
@@ -114,7 +116,8 @@ synthesizing event" failures that are not app defects.
 
 ## Environment: a local API now, the persistent `dev` stack later
 **Until the `dev` stack exists (#10/#12), acceptance runs against a local
-Bun API** that `scripts/verify.sh acceptance` starts and stops itself.
+Bun API** that `scripts/verify.sh acceptance` (and `screenshots`, whose
+journey also signs in) starts and stops itself.
 Running the real API locally keeps the "real thing, not a code-level
 double" rule while nothing is deployed (decided in issue #20,
 `2026-12-23-ios-sign-in-design.md`). The script:

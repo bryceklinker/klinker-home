@@ -40,7 +40,7 @@ source/frontend/
     Sync/            (increment 5 — see sync-protocol-design.md)
     Auth/                        # Sign in with Apple + session (issue #20) — see auth-design.md
       Authenticator.swift        # the one port: authenticate() async -> AuthOutcome
-                                 #   (.signedIn(AuthSession) | .rejected | .unreachable | .cancelled)
+      AuthOutcome.swift          # .signedIn(AuthSession) | .rejected | .unreachable | .cancelled
       AppleAuthenticator.swift   # ASAuthorizationController (fullName + email) -> AuthAPIClient.signIn
       TestAuthenticator.swift    # #if UITEST_BUILD only: AuthAPIClient.testSignIn, identity from launch env
       AuthAPIClient.swift        # POST /auth/sign-in, /auth/test-sign-in; 200/403/other -> outcome
@@ -320,7 +320,9 @@ expiry and re-verification"; the module shape and UI states live in
   is visible.
 - **`needsVerification(message?)`**: a stored session whose token has
   expired, found at launch or on return to the foreground
-  (`checkSession()`). `SignInView` shows in verify mode; the list is never
+  (`checkSession()`: before the first frame, and on becoming active only
+  after a real trip to the background, because the Apple sheet itself
+  makes the app briefly inactive). `SignInView` shows in verify mode; the list is never
   shown until the Apple sheet + `/auth/sign-in` succeeds.
 - **`signedIn`**: an unexpired session; `TodoListView` shows as before.
 
@@ -334,7 +336,8 @@ the list is open changes nothing on screen.
 store is touched, for every *user* mutation. A valid token returns `true`
 immediately; an expired one runs the Apple sheet + `/auth/sign-in`. A
 cancel or network failure returns `false` before anything changes, so
-nothing needs rolling back. Rollover (`refresh()`) is system work and is
+nothing needs rolling back. Concurrent calls share one in-flight
+verification (one Apple sheet for two quick changes). Rollover (`refresh()`) is system work and is
 not gated. Gating sits in the models rather than the views so it's one
 check, unit-tested, instead of about ten scattered call sites only
 acceptance tests could cover.
