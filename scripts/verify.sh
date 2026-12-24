@@ -230,15 +230,23 @@ with_backend() {
   return "$status"
 }
 
-has_bun() {
-  command -v bun >/dev/null && return 0
+is_ci() {
+  [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]
+}
+
+# Why: locally a missing toolchain skips loudly (implementation-guidance.md), but CI is the run
+# that counts, so there a missing bun fails the stage instead of going green without running.
+missing_bun() {
+  if is_ci; then
+    echo "iOS $1: bun not found — FAILED (CI must run the UI suites against the local Bun API; install bun)" >&2
+    return 1
+  fi
   echo "iOS $1: bun not found — SKIPPED (the UI suites sign in against the local Bun API; CI runs them)" >&2
-  return 1
 }
 
 ios_acceptance() {
   local dest
-  has_bun acceptance || return 0
+  command -v bun >/dev/null || { missing_bun acceptance; return; }
   dest="$(simulator_destination "${IOS_ACCEPTANCE_DESTINATION:-}" "FamilySync Acceptance" iPhone-17)" || return 1
   with_backend "$(dirname "$ACCEPTANCE_RESULT")" run_tests_on_simulator FamilySyncAcceptance "$ACCEPTANCE_RESULT" "$dest"
 }
@@ -247,7 +255,7 @@ ios_acceptance() {
 # rather than whatever the clock and battery happen to read during the run.
 ios_screenshots() {
   local dest udid
-  has_bun screenshots || return 0
+  command -v bun >/dev/null || { missing_bun screenshots; return; }
   dest="$(simulator_destination "${IOS_SCREENSHOT_DESTINATION:-}" "FamilySync Screenshots" "$SCREENSHOT_DEVICE_TYPE")" || return 1
   udid="$(destination_udid "$dest")" || return 1
   boot_simulator "$udid" &&
