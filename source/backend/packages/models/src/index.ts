@@ -6,3 +6,5 @@ export { TestSignInRequestSchema } from "./test-sign-in-request";
 export type { TestSignInRequest } from "./test-sign-in-request";
 export { RelayEnvelopeSchema } from "./relay-envelope";
 export type { RelayEnvelope } from "./relay-envelope";
+export { parseWithSchema } from "./parse-with-schema";
+export type { ParseResult } from "./parse-with-schema";

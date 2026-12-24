@@ -1,4 +1,4 @@
-import { createSignInDependencies } from "@family-sync/core";
+import { createConsoleLogger, createSignInDependencies } from "@family-sync/core";
 import { loadAppSettings } from "./config";
 import { Server } from "./server";
 
@@ -9,7 +9,7 @@ const deps = createSignInDependencies({
   familyAllowedEmails: settings.FAMILY_ALLOWED_EMAILS,
   relayTokenSigningKey: settings.RELAY_TOKEN_SIGNING_KEY,
 });
-const server = new Server(deps, {
+const server = new Server(deps, createConsoleLogger(), {
   isEnabled: settings.ALLOW_TEST_AUTH,
   secret: settings.TEST_AUTH_SECRET,
 });

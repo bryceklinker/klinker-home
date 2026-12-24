@@ -95,9 +95,13 @@ describe("POST /auth/test-sign-in (real server, real HTTP)", () => {
     const response = await postTestSignIn(handle, validBody());
 
     const { relayToken } = (await response.json()) as { relayToken: string };
-    const issuedLines = handle.logLines.filter((line) => line.startsWith("test-sign-in"));
-    expect(issuedLines).toEqual(["test-sign-in issued sub=test-sub-1"]);
-    const allLogs = handle.logLines.join("\n");
+    const issuedEntries = handle.logger.entries.filter((entry) =>
+      entry.message.startsWith("test-sign-in"),
+    );
+    expect(issuedEntries).toEqual([
+      { level: "info", message: "test-sign-in issued sub=test-sub-1", properties: {} },
+    ]);
+    const allLogs = JSON.stringify(handle.logger.entries);
     expect(allLogs).not.toContain(TEST_AUTH_SECRET);
     expect(allLogs).not.toContain("member@icloud.com");
     expect(allLogs).not.toContain(relayToken);
@@ -108,7 +112,9 @@ describe("POST /auth/test-sign-in (real server, real HTTP)", () => {
 
     await postTestSignIn(handle, validBody({ secret: "wrong-secret" }));
 
-    expect(handle.logLines.filter((line) => line.startsWith("test-sign-in"))).toEqual([]);
+    expect(
+      handle.logger.entries.filter((entry) => entry.message.startsWith("test-sign-in")),
+    ).toEqual([]);
   });
 
   it("returns a generic 403 with an empty body for a wrong secret", async () => {

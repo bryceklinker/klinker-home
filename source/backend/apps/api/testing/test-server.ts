@@ -1,3 +1,4 @@
+import { FakeLogger } from "@family-sync/core/testing";
 import { Server } from "../src/server";
 import type { TestAuthSettings } from "../src/server";
 import { createTestSignInDependencies } from "./test-sign-in-dependencies";
@@ -8,7 +9,7 @@ import type {
 
 export type TestServerHandle = {
   deps: TestSignInDependencies;
-  logLines: readonly string[];
+  logger: FakeLogger;
   client: (path: string, init?: RequestInit) => Promise<Response>;
   stop: () => Promise<void>;
 };
@@ -18,13 +19,13 @@ export async function startTestServer(
   testAuth?: TestAuthSettings,
 ): Promise<TestServerHandle> {
   const deps = await createTestSignInDependencies(overrides);
-  const logLines: string[] = [];
-  const server = new Server(deps, testAuth, (line) => logLines.push(line));
+  const logger = new FakeLogger();
+  const server = new Server(deps, logger, testAuth);
   server.listen(0, "127.0.0.1");
 
   return {
     deps,
-    logLines,
+    logger,
     client: (path, init) => fetch(`${server.baseUrl}${path}`, init),
     stop: () => server.stop(true),
   };
