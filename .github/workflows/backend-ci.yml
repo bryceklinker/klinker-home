@@ -38,5 +38,8 @@ jobs:
       - name: Build
         run: bun run --filter '*' build
 
-      - name: Docker build
+      - name: Docker build (auth API)
         run: docker build -f apps/api/Dockerfile -t auth-api:ci .
+
+      - name: Docker build (relay)
+        run: docker build -f apps/relay/Dockerfile -t relay:ci .
