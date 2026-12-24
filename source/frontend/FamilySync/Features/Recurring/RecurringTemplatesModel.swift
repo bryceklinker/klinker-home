@@ -23,28 +23,28 @@ final class RecurringTemplatesModel {
         templates.first { $0.id == id }
     }
 
-    func rename(_ id: UUID, to title: String) -> Bool {
+    func rename(_ id: UUID, to title: String) async -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        return edit(id) { $0.title = title }
+        return await edit(id) { $0.title = title }
     }
 
-    func changeRule(_ id: UUID, to rule: RecurrenceRule) {
-        replace(id) { $0.changingRule(to: rule, today: context.today, stamp: context.stamp) }
+    func changeRule(_ id: UUID, to rule: RecurrenceRule) async {
+        await replace(id) { $0.changingRule(to: rule, today: context.today, stamp: context.stamp) }
     }
 
-    func setPaused(_ id: UUID, _ paused: Bool) {
-        edit(id) { $0.isActive = !paused }
+    func setPaused(_ id: UUID, _ paused: Bool) async {
+        await edit(id) { $0.isActive = !paused }
     }
 
-    func remove(_ id: UUID) {
-        edit(id) { $0.isDeleted = true }
+    func remove(_ id: UUID) async {
+        await edit(id) { $0.isDeleted = true }
     }
 
-    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        var reordered = templates
-        reordered.move(fromOffsets: source, toOffset: destination)
-        let stamp = context.stamp
-        perform {
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) async {
+        await perform {
+            var reordered = try storedTemplates()
+            reordered.move(fromOffsets: source, toOffset: destination)
+            let stamp = context.stamp
             for (order, template) in reordered.enumerated() where template.order != order {
                 try context.store.upsert(template.edited(by: stamp) { $0.order = order })
             }
@@ -53,12 +53,12 @@ final class RecurringTemplatesModel {
     }
 
     func reload() {
-        perform { true }
+        apply { true }
     }
 
-    func addRecurring(title: String, rule: RecurrenceRule, start: CalendarDay) -> Bool {
+    func addRecurring(title: String, rule: RecurrenceRule, start: CalendarDay) async -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        return perform {
+        return await perform {
             try context.store.upsert(newTemplate(title: title, rule: rule, start: start))
             return true
         }
@@ -81,24 +81,34 @@ final class RecurringTemplatesModel {
     }
 
     @discardableResult
-    private func edit(_ id: UUID, _ change: (inout RecurringTemplate) -> Void) -> Bool {
-        replace(id) { $0.edited(by: context.stamp, change) }
+    private func edit(_ id: UUID, _ change: (inout RecurringTemplate) -> Void) async -> Bool {
+        await replace(id) { $0.edited(by: context.stamp, change) }
     }
 
     @discardableResult
-    private func replace(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) -> Bool {
-        perform {
+    private func replace(_ id: UUID, _ change: (RecurringTemplate) -> RecurringTemplate) async -> Bool {
+        await perform {
             guard let template = try context.store.templates().first(where: { $0.id == id }) else { return false }
             try context.store.upsert(change(template))
             return true
         }
     }
 
+    private func storedTemplates() throws -> [RecurringTemplate] {
+        try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
+    }
+
     @discardableResult
-    private func perform(_ work: () throws -> Bool) -> Bool {
+    private func perform(_ work: () throws -> Bool) async -> Bool {
+        guard await context.ensureVerified() else { return false }
+        return apply(work)
+    }
+
+    @discardableResult
+    private func apply(_ work: () throws -> Bool) -> Bool {
         do {
             let isDone = try work()
-            templates = try context.store.templates().filter { !$0.isDeleted }.sorted { $0.order < $1.order }
+            templates = try storedTemplates()
             return isDone
         } catch {
             errorMessage = error.localizedDescription

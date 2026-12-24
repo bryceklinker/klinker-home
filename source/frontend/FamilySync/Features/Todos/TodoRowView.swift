@@ -6,7 +6,7 @@ struct TodoRowView: View {
 
     var body: some View {
         HStack {
-            Button { model.toggleCompleted(item.id) } label: {
+            Button { Task { await model.toggleCompleted(item.id) } } label: {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
             }
             .buttonStyle(.borderless)

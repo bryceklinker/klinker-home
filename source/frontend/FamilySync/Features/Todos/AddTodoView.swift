@@ -62,13 +62,12 @@ struct AddTodoView: View {
     }
 
     private func add() {
-        guard isAdded() else { return }
-        dismiss()
+        Task { if await isAdded() { dismiss() } }
     }
 
-    private func isAdded() -> Bool {
-        guard repeats else { return list.addOneOff(title: title) }
-        let isAdded = templates.addRecurring(title: title, rule: rule, start: templates.startDay(picked: start))
+    private func isAdded() async -> Bool {
+        guard repeats else { return await list.addOneOff(title: title) }
+        let isAdded = await templates.addRecurring(title: title, rule: rule, start: templates.startDay(picked: start))
         list.refresh()
         return isAdded
     }

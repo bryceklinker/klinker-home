@@ -8,40 +8,40 @@ import UIKit
 private let today = day(2026, 12, 10)
 
 @MainActor
-@Test func givenTwoRecurringAdded_whenTemplatesListed_thenOrderedByCreation() throws {
+@Test func givenTwoRecurringAdded_whenTemplatesListed_thenOrderedByCreation() async throws {
     let templates = try RecurringTemplatesModel(context: makeContext())
-    _ = templates.addRecurring(title: "First", rule: .weekly, start: today)
-    _ = templates.addRecurring(title: "Second", rule: .weekly, start: today)
+    _ = await templates.addRecurring(title: "First", rule: .weekly, start: today)
+    _ = await templates.addRecurring(title: "Second", rule: .weekly, start: today)
     #expect(templates.templates.map(\.title) == ["First", "Second"])
     #expect(templates.templates.map(\.order) == [0, 1])
     #expect(templates.templates.map(\.isActive) == [true, true])
 }
 
 @MainActor
-@Test func givenBlankTitle_whenAddRecurring_thenRejected() throws {
+@Test func givenBlankTitle_whenAddRecurring_thenRejected() async throws {
     let templates = try RecurringTemplatesModel(context: makeContext())
-    #expect(!templates.addRecurring(title: " ", rule: .weekly, start: today))
+    #expect(await !templates.addRecurring(title: " ", rule: .weekly, start: today))
     #expect(templates.templates.isEmpty)
 }
 
 @MainActor
-@Test func givenFailingStore_whenAddRecurring_thenNotAddedAndErrorMessageSet() throws {
+@Test func givenFailingStore_whenAddRecurring_thenNotAddedAndErrorMessageSet() async throws {
     let templates = try RecurringTemplatesModel(context: makeContext(store: FailingStore()))
-    #expect(!templates.addRecurring(title: "Trash", rule: .weekly, start: today))
+    #expect(await !templates.addRecurring(title: "Trash", rule: .weekly, start: today))
     #expect(templates.errorMessage != nil)
 }
 
 @MainActor
-@Test func givenFailingStore_whenTemplateRenamed_thenNotRenamedAndErrorMessageSet() throws {
+@Test func givenFailingStore_whenTemplateRenamed_thenNotRenamedAndErrorMessageSet() async throws {
     let templates = try RecurringTemplatesModel(context: makeContext(store: FailingStore()))
-    #expect(!templates.rename(UUID(), to: "Trash"))
+    #expect(await !templates.rename(UUID(), to: "Trash"))
     #expect(templates.errorMessage != nil)
 }
 
 @MainActor
-@Test func givenNoSuchTemplate_whenRenamed_thenNotRenamed() throws {
+@Test func givenNoSuchTemplate_whenRenamed_thenNotRenamed() async throws {
     let templates = try RecurringTemplatesModel(context: makeContext())
-    #expect(!templates.rename(UUID(), to: "Trash"))
+    #expect(await !templates.rename(UUID(), to: "Trash"))
 }
 
 @MainActor
@@ -52,11 +52,11 @@ private struct WeeklyPlants {
     let templateID: UUID
     let instance: TodoItem
 
-    init(rule: RecurrenceRule = .weekly, start: CalendarDay = today) throws {
+    init(rule: RecurrenceRule = .weekly, start: CalendarDay = today) async throws {
         let context = try makeContext(clock: clock)
         list = TodoListModel(context: context)
         templates = RecurringTemplatesModel(context: context)
-        _ = templates.addRecurring(title: "Water the plants", rule: rule, start: start)
+        _ = await templates.addRecurring(title: "Water the plants", rule: rule, start: start)
         list.refresh()
         templateID = try #require(templates.templates.first).id
         instance = try #require(list.visible.first)
@@ -74,9 +74,9 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenWeeklyInstance_whenTemplateRenamed_thenCurrentKeepsTitleAndNextPeriodUsesNewTitle() throws {
-    let plants = try WeeklyPlants()
-    #expect(plants.templates.rename(plants.templateID, to: " Water the garden "))
+@Test func givenWeeklyInstance_whenTemplateRenamed_thenCurrentKeepsTitleAndNextPeriodUsesNewTitle() async throws {
+    let plants = try await WeeklyPlants()
+    #expect(await plants.templates.rename(plants.templateID, to: " Water the garden "))
     plants.list.refresh()
     #expect(plants.list.visible.map(\.title) == ["Water the plants"])
     #expect(plants.templates.template(id: plants.templateID)?.title == "Water the garden")
@@ -85,17 +85,17 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenTemplate_whenRenamedBlank_thenRejectedAndUnchanged() throws {
-    let plants = try WeeklyPlants()
-    #expect(!plants.templates.rename(plants.templateID, to: "  "))
+@Test func givenTemplate_whenRenamedBlank_thenRejectedAndUnchanged() async throws {
+    let plants = try await WeeklyPlants()
+    #expect(await !plants.templates.rename(plants.templateID, to: "  "))
     #expect(plants.templates.template(id: plants.templateID)?.title == "Water the plants")
 }
 
 @MainActor
-@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenCurrentInstanceKept() throws {
-    let plants = try WeeklyPlants(rule: RecurrenceRule(unit: .month, interval: 1), start: day(2026, 12, 1))
+@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenCurrentInstanceKept() async throws {
+    let plants = try await WeeklyPlants(rule: RecurrenceRule(unit: .month, interval: 1), start: day(2026, 12, 1))
     let yearly = RecurrenceRule(unit: .year, interval: 1)
-    plants.templates.changeRule(plants.templateID, to: yearly)
+    await plants.templates.changeRule(plants.templateID, to: yearly)
     plants.list.refresh()
     #expect(plants.list.visible == [plants.instance])
     #expect(plants.templates.template(id: plants.templateID)?.recurrenceRule == yearly)
@@ -103,13 +103,13 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenStoreHoldsNewRuleAndReanchoredDate() throws {
+@Test func givenMonthlyMidPeriod_whenRuleChangedToYearly_thenStoreHoldsNewRuleAndReanchoredDate() async throws {
     let store = try SwiftDataTodoStore.inMemory()
     let templates = try RecurringTemplatesModel(context: makeContext(store: store))
     let monthly = RecurrenceRule(unit: .month, interval: 1)
-    _ = templates.addRecurring(title: "Pay rent", rule: monthly, start: day(2026, 12, 1))
+    _ = await templates.addRecurring(title: "Pay rent", rule: monthly, start: day(2026, 12, 1))
     let templateID = try #require(templates.templates.first).id
-    templates.changeRule(templateID, to: RecurrenceRule(unit: .year, interval: 2))
+    await templates.changeRule(templateID, to: RecurrenceRule(unit: .year, interval: 2))
     let stored = try #require(store.templates().first)
     #expect(stored.recurrenceRule == RecurrenceRule(unit: .year, interval: 2))
     #expect(stored.anchorDate == day(2027, 1, 1))
@@ -117,9 +117,9 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenWeeklyInstance_whenPaused_thenCurrentStaysAndNoFutureInstances() throws {
-    let plants = try WeeklyPlants()
-    plants.templates.setPaused(plants.templateID, true)
+@Test func givenWeeklyInstance_whenPaused_thenCurrentStaysAndNoFutureInstances() async throws {
+    let plants = try await WeeklyPlants()
+    await plants.templates.setPaused(plants.templateID, true)
     plants.list.refresh()
     #expect(plants.list.visible == [plants.instance])
     plants.advanceAndRefresh(days: 7)
@@ -127,37 +127,37 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenPausedTemplate_whenResumed_thenRolloverRestored() throws {
-    let plants = try WeeklyPlants()
-    plants.templates.setPaused(plants.templateID, true)
+@Test func givenPausedTemplate_whenResumed_thenRolloverRestored() async throws {
+    let plants = try await WeeklyPlants()
+    await plants.templates.setPaused(plants.templateID, true)
     plants.advanceAndRefresh(days: 7)
     #expect(plants.list.visible.isEmpty)
-    plants.templates.setPaused(plants.templateID, false)
+    await plants.templates.setPaused(plants.templateID, false)
     plants.list.refresh()
     #expect(plants.list.visible.map(\.title) == ["Water the plants"])
     #expect(plants.list.visible.map(\.id) != [plants.instance.id])
 }
 
 @MainActor
-@Test func givenWeeklyInstance_whenTemplateRemoved_thenTemplateHiddenButInstanceStaysToggleable() throws {
-    let plants = try WeeklyPlants()
-    plants.templates.remove(plants.templateID)
+@Test func givenWeeklyInstance_whenTemplateRemoved_thenTemplateHiddenButInstanceStaysToggleable() async throws {
+    let plants = try await WeeklyPlants()
+    await plants.templates.remove(plants.templateID)
     #expect(plants.templates.templates.isEmpty)
     #expect(plants.templates.template(id: plants.templateID) == nil)
     plants.list.refresh()
-    plants.list.toggleCompleted(plants.instance.id)
+    await plants.list.toggleCompleted(plants.instance.id)
     #expect(plants.list.visible.map(\.id) == [plants.instance.id])
     #expect(plants.list.visible.map(\.isCompleted) == [true])
 }
 
 @MainActor
-@Test func givenThreeTemplates_whenLastMovedToTop_thenReorderedAndPersisted() throws {
+@Test func givenThreeTemplates_whenLastMovedToTop_thenReorderedAndPersisted() async throws {
     let store = try SwiftDataTodoStore.inMemory()
     let templates = try RecurringTemplatesModel(context: makeContext(store: store))
     for title in ["A", "B", "C"] {
-        _ = templates.addRecurring(title: title, rule: .weekly, start: today)
+        _ = await templates.addRecurring(title: title, rule: .weekly, start: today)
     }
-    templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+    await templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
     #expect(templates.templates.map(\.title) == ["C", "A", "B"])
     #expect(templates.templates.map(\.order) == [0, 1, 2])
     let reread = try RecurringTemplatesModel(context: makeContext(store: store))
@@ -166,15 +166,15 @@ private struct WeeklyPlants {
 }
 
 @MainActor
-@Test func givenThreeTemplates_whenLastMovedAboveMiddle_thenOnlyMovedTemplatesStamped() throws {
+@Test func givenThreeTemplates_whenLastMovedAboveMiddle_thenOnlyMovedTemplatesStamped() async throws {
     let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
     let templates = try RecurringTemplatesModel(context: makeContext(clock: clock))
     for title in ["A", "B", "C"] {
-        _ = templates.addRecurring(title: title, rule: .weekly, start: today)
+        _ = await templates.addRecurring(title: title, rule: .weekly, start: today)
     }
     let created = clock.now
     clock.advance(days: 1)
-    templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 1)
+    await templates.move(fromOffsets: IndexSet(integer: 2), toOffset: 1)
     #expect(templates.templates.map(\.title) == ["A", "C", "B"])
     #expect(templates.templates.map(\.updatedAt) == [created, clock.now, clock.now])
 }
@@ -219,13 +219,15 @@ private struct WeeklyPlants {
 
 @MainActor
 @Test(arguments: [true, false])
-func givenTemplateByAnotherPeer_whenPausedOrRemoved_thenStoredTemplateStampedWithThisPeer(isPausing: Bool) throws {
+func givenTemplateByAnotherPeer_whenPausedOrRemoved_thenStoredTemplateStampedWithThisPeer(
+    isPausing: Bool
+) async throws {
     let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
     let store = try SwiftDataTodoStore.inMemory()
     let created = sampleTemplate(anchor: today)
     try store.upsert(created)
     let templates = try RecurringTemplatesModel(context: makeContext(clock: clock, store: store))
-    if isPausing { templates.setPaused(created.id, true) } else { templates.remove(created.id) }
+    if isPausing { await templates.setPaused(created.id, true) } else { await templates.remove(created.id) }
     let stored = try #require(store.templates().first)
     #expect(isPausing ? !stored.isActive : stored.isDeleted)
     #expect(stored.updatedAt == clock.now)
