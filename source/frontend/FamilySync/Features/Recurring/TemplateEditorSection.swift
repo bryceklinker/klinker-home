@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TemplateEditorSection: View {
     @Environment(RecurringTemplatesModel.self) private var model
+    @Environment(AuthModel.self) private var auth
     @State private var title = ""
     @State private var isConfirmingRemoval = false
     let templateID: UUID
@@ -71,7 +72,8 @@ struct TemplateEditorSection: View {
     }
 
     private func commitTitle() {
-        guard let current = model.template(id: templateID), current.title != title else { return }
+        guard let current = model.template(id: templateID),
+              shouldCommitTitle(title, over: current.title, auth: auth.state) else { return }
         Task { if await !model.rename(templateID, to: title) { title = current.title } }
     }
 }
