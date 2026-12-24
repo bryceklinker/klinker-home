@@ -9,7 +9,7 @@ function requiredString(name: string) {
   );
 }
 
-const appSettingsSchema = z.object({
+const AppSettingsSchema = z.object({
   FAMILY_ID: requiredString("FAMILY_ID"),
   RELAY_TOKEN_SIGNING_KEY: requiredString("RELAY_TOKEN_SIGNING_KEY"),
   WEBPUBSUB_CONNECTION_STRING: requiredString("WEBPUBSUB_CONNECTION_STRING"),
@@ -21,10 +21,10 @@ const appSettingsSchema = z.object({
     .default(3000),
 });
 
-export type AppSettings = z.infer<typeof appSettingsSchema>;
+export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 export function loadAppSettings(env: Env = process.env): AppSettings {
-  const result = appSettingsSchema.safeParse(env);
+  const result = AppSettingsSchema.safeParse(env);
   if (!result.success) {
     const message = result.error.issues.map((issue) => issue.message).join("; ");
     throw new Error(message);

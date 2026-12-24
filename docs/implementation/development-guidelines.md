@@ -158,6 +158,31 @@ the rest of these docs already assume.
   ladder over it starts appearing in a second place, that's the
   duplicated-switch smell; consolidate it rather than copying it.
 
+## Naming conventions (backend TypeScript)
+Two narrow, mechanical naming rules for the backend (Bun/TypeScript) side,
+adopted directly as PR feedback rather than designed up front — worth
+stating here so later code follows them without re-litigating. Neither is
+linter-enforced (the "Enforcement" section below is about the complexity
+thresholds above, not these two) — a reviewer catching a drift from either
+is the actual check, same as for any other naming convention in this repo:
+- **Zod schema constants are PascalCase** (e.g. `RelayEnvelopeSchema`,
+  `AppSettingsSchema`), not camelCase. A Zod schema is a reusable type-level
+  construct — it has an inferred `type` sitting right next to it
+  (`z.infer<typeof X>`) — so naming it like the type it stands in for, not
+  like an ordinary value, keeps the two visually paired at every call site.
+- **TypeScript test files use the `.spec.ts` suffix, not `.test.ts`**, and
+  drop any qualifier infix the file under test might suggest — plain
+  `<Name>.spec.ts` only, so `webPubSubController.spec.ts`, not
+  `webPubSubController.http.spec.ts`. The qualifier (what kind of test it
+  is — HTTP-level, unit-level, whatever) is an unimportant detail the
+  filename doesn't need to carry; one suffix, with nothing appended to it,
+  is one less thing a reader has to notice varies from file to file.
+  `bun test` itself already treats `.test.ts`/`.spec.ts` identically, so
+  this is purely a human-readability convention, not a runner requirement.
+  New test files should follow this from the start; existing `*.test.ts`
+  files migrate opportunistically rather than in one disruptive
+  rename-everything pass.
+
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2
 CI gate (`CONTRIBUTING.md`), run via the single `scripts/verify.sh lint`

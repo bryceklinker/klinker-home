@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { relayEnvelopeSchema } from "./relayEnvelope";
+import { RelayEnvelopeSchema } from "./relayEnvelope";
 
-describe("relayEnvelopeSchema", () => {
+describe("RelayEnvelopeSchema", () => {
   it("accepts a well-formed envelope", () => {
-    const result = relayEnvelopeSchema.safeParse({
+    const result = RelayEnvelopeSchema.safeParse({
       type: "auth",
       payload: '{"token":"abc"}',
       timestamp: "2026-12-10T18:00:00.000Z",
@@ -13,7 +13,7 @@ describe("relayEnvelopeSchema", () => {
   });
 
   it("rejects a missing type", () => {
-    const result = relayEnvelopeSchema.safeParse({
+    const result = RelayEnvelopeSchema.safeParse({
       payload: "{}",
       timestamp: "2026-12-10T18:00:00.000Z",
     });
@@ -22,7 +22,7 @@ describe("relayEnvelopeSchema", () => {
   });
 
   it("rejects an empty type", () => {
-    const result = relayEnvelopeSchema.safeParse({
+    const result = RelayEnvelopeSchema.safeParse({
       type: "",
       payload: "{}",
       timestamp: "2026-12-10T18:00:00.000Z",
@@ -32,7 +32,7 @@ describe("relayEnvelopeSchema", () => {
   });
 
   it("rejects a non-string payload", () => {
-    const result = relayEnvelopeSchema.safeParse({
+    const result = RelayEnvelopeSchema.safeParse({
       type: "publish",
       payload: { not: "a string" },
       timestamp: "2026-12-10T18:00:00.000Z",
@@ -42,7 +42,7 @@ describe("relayEnvelopeSchema", () => {
   });
 
   it("rejects a missing timestamp", () => {
-    const result = relayEnvelopeSchema.safeParse({
+    const result = RelayEnvelopeSchema.safeParse({
       type: "publish",
       payload: "{}",
     });

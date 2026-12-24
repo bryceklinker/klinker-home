@@ -15,7 +15,12 @@ class ThrowingRelayRoomPort extends InMemoryRelayRoomPort {
 
 const WEBHOOK_PATH = "/webhooks/web-pubsub";
 
-function ceHeaders(
+// The "ce-" prefix is the CloudEvents HTTP binary-mode binding (CNCF spec,
+// https://cloudevents.io/) -- the wire format Azure Web PubSub's
+// event-handler webhook uses to deliver connect/message/disconnect
+// notifications. ce-type, ce-hub, and ce-connectionid are real header names
+// from that spec/Azure's extension to it, not placeholders invented here.
+function cloudEventHeaders(
   type: string,
   connectionId: string,
   extra: Record<string, string> = {},
@@ -61,7 +66,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.sys.connect", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.sys.connect", "conn-1"),
       body: "{}",
     });
 
@@ -73,7 +78,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.sys.connected", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.sys.connected", "conn-1"),
       body: "{}",
     });
 
@@ -85,7 +90,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.sys.disconnected", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.sys.disconnected", "conn-1"),
       body: "{}",
     });
 
@@ -99,7 +104,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: JSON.stringify({
         type: "auth",
         payload: JSON.stringify({ token }),
@@ -120,7 +125,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: JSON.stringify({
         type: "auth",
         payload: JSON.stringify({ token: "not-a-valid-token" }),
@@ -145,7 +150,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
     };
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: JSON.stringify(envelope),
     });
 
@@ -161,7 +166,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: JSON.stringify({
         type: "publish",
         payload: "{}",
@@ -181,7 +186,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: JSON.stringify({
         type: "publish",
         payload: "{}",
@@ -211,7 +216,7 @@ describe("webPubSubController (real server, real HTTP)", () => {
 
     const response = await handle.client(WEBHOOK_PATH, {
       method: "POST",
-      headers: ceHeaders("azure.webpubsub.user.message", "conn-1"),
+      headers: cloudEventHeaders("azure.webpubsub.user.message", "conn-1"),
       body: "not json",
     });
 

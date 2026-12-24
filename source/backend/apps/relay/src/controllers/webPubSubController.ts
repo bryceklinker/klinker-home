@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import { handleRelayMessage } from "@family-sync/core";
 import type { RelayMessageDependencies } from "@family-sync/core";
-import { relayEnvelopeSchema } from "@family-sync/models";
+import { RelayEnvelopeSchema } from "@family-sync/models";
 
 const WEBHOOK_PATH = "/webhooks/web-pubsub";
 const USER_EVENT_PREFIX = "azure.webpubsub.user.";
@@ -40,7 +40,7 @@ async function handleUserMessage(
   request: Request,
 ): Promise<boolean> {
   const body = await request.json().catch(() => null);
-  const parsed = relayEnvelopeSchema.safeParse(body);
+  const parsed = RelayEnvelopeSchema.safeParse(body);
   if (!parsed.success) return true;
 
   try {
