@@ -174,16 +174,25 @@ free_port() {
   python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
 }
 
+backend_failed_to_start() {
+  echo "backend $1; log: $2" >&2
+  tail -n 20 "$2" >&2
+  return 1
+}
+
+# Why: the port comes from free_port and is only reserved once the backend binds it, so another
+# process can race onto it; a connection alone could reach that listener, so readiness also
+# requires that the backend is still alive once the port answers.
 wait_for_backend() {
   local port="$1" log="$2" deadline=$((SECONDS + BACKEND_READY_SECONDS))
   until (: >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
-    if ! kill -0 "$backend_pid" 2>/dev/null || ((SECONDS >= deadline)); then
-      echo "backend did not accept connections on port $port within ${BACKEND_READY_SECONDS}s; log: $log" >&2
-      tail -n 20 "$log" >&2
-      return 1
-    fi
+    kill -0 "$backend_pid" 2>/dev/null || { backend_failed_to_start "exited before listening on port $port" "$log"; return 1; }
+    ((SECONDS < deadline)) ||
+      { backend_failed_to_start "did not accept connections on port $port within ${BACKEND_READY_SECONDS}s" "$log"; return 1; }
     sleep 0.2
   done
+  kill -0 "$backend_pid" 2>/dev/null ||
+    backend_failed_to_start "exited, yet port $port accepts connections (another process holds it)" "$log"
 }
 
 # Why: until the dev stack exists (#10/#12) the UI suites sign in against the real API run
@@ -194,10 +203,10 @@ start_backend() {
   [[ -d "$BACKEND_DIR/node_modules" ]] || (cd "$BACKEND_DIR" && bun install --frozen-lockfile) || return 1
   port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
     TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
-  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://localhost:$port"
+  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port"
   (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
     RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
-    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync PORT="$port" \
+    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST=127.0.0.1 PORT="$port" \
     bun apps/api/src/index.ts) >"$log" 2>&1 &
   backend_pid=$!
   echo "backend: pid $backend_pid on $TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL (log: $log)"
