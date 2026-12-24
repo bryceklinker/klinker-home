@@ -88,7 +88,7 @@ private func recorded(_ request: URLRequest) -> RecordedRequest {
         method: request.httpMethod,
         path: request.url?.path(),
         contentType: request.value(forHTTPHeaderField: "Content-Type"),
-        body: request.httpBody ?? request.httpBodyStream.map(readAll) ?? Data()
+        body: request.httpBodyStream.map(readAll) ?? Data()
     )
 }
 

@@ -17,8 +17,8 @@ private func testRequest(ttlSeconds: Int? = nil) -> TestSignInRequest {
     TestSignInRequest(secret: "s3cret", sub: "test-sub", email: "a@example.com", ttlSeconds: ttlSeconds)
 }
 
-private func jsonObject(_ data: Data?) throws -> NSDictionary {
-    try #require(JSONSerialization.jsonObject(with: data ?? Data()) as? NSDictionary)
+private func jsonObject(_ data: Data) throws -> NSDictionary {
+    try #require(JSONSerialization.jsonObject(with: data) as? NSDictionary)
 }
 
 @Test func givenIdentityToken_whenSigningIn_thenPostsTokenAsJSONToSignInPath() async throws {

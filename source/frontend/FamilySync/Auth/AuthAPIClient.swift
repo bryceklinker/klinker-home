@@ -1,8 +1,8 @@
 import Foundation
 
 struct AuthAPIClient: Sendable {
-    let baseURL: URL
-    let session: URLSession
+    private let baseURL: URL
+    private let session: URLSession
 
     init(baseURL: URL, session: URLSession = .shared) {
         self.baseURL = baseURL
