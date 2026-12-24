@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
 import { StaticAllowlistSource } from "@family-sync/core";
-import { TEST_FAMILY_ID } from "../../testing/testSignInDependencies";
+import {
+  TEST_FAMILY_ID,
+  TEST_TOKEN_TTL_SECONDS,
+} from "../../testing/signInFixtureDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
@@ -70,6 +73,42 @@ describe("POST /auth/test-sign-in (real server, real HTTP)", () => {
     const lifetimeMs = Date.parse(payload.expiresAt) - before;
     expect(lifetimeMs).toBeGreaterThan(3000);
     expect(lifetimeMs).toBeLessThanOrEqual(6000);
+  });
+
+  it("caps the issued token's expiry at the normal TTL when ttlSeconds exceeds it", async () => {
+    handle = await startTestServer({}, TEST_AUTH_ENABLED);
+    const before = Date.now();
+
+    const response = await postTestSignIn(
+      handle,
+      validBody({ ttlSeconds: 3_153_600_000 }),
+    );
+
+    const payload = (await response.json()) as { expiresAt: string };
+    const lifetimeMs = Date.parse(payload.expiresAt) - before;
+    expect(lifetimeMs).toBeLessThanOrEqual((TEST_TOKEN_TTL_SECONDS + 1) * 1000);
+  });
+
+  it("logs exactly one issued line naming only the sub on a successful sign-in", async () => {
+    handle = await startTestServer({}, TEST_AUTH_ENABLED);
+
+    const response = await postTestSignIn(handle, validBody());
+
+    const { relayToken } = (await response.json()) as { relayToken: string };
+    const issuedLines = handle.logLines.filter((line) => line.startsWith("test-sign-in"));
+    expect(issuedLines).toEqual(["test-sign-in issued sub=test-sub-1"]);
+    const allLogs = handle.logLines.join("\n");
+    expect(allLogs).not.toContain(TEST_AUTH_SECRET);
+    expect(allLogs).not.toContain("member@icloud.com");
+    expect(allLogs).not.toContain(relayToken);
+  });
+
+  it("logs no issued line when the sign-in is rejected", async () => {
+    handle = await startTestServer({}, TEST_AUTH_ENABLED);
+
+    await postTestSignIn(handle, validBody({ secret: "wrong-secret" }));
+
+    expect(handle.logLines.filter((line) => line.startsWith("test-sign-in"))).toEqual([]);
   });
 
   it("returns a generic 403 with an empty body for a wrong secret", async () => {

@@ -4,7 +4,11 @@ import type { TestSignInDependencies } from "@family-sync/core";
 import { testSignInRequestSchema } from "@family-sync/models";
 import { parseJsonBody, rejectResponse, signInResultResponse } from "./signInHttp";
 
-export function createTestAuthController(deps: TestSignInDependencies) {
+export type TestAuthControllerDependencies = TestSignInDependencies & {
+  log: (line: string) => void;
+};
+
+export function createTestAuthController(deps: TestAuthControllerDependencies) {
   return new Elysia({ name: "test-auth-controller" }).post(
     "/auth/test-sign-in",
     ({ request }) => handleTestSignIn(deps, request),
@@ -12,10 +16,12 @@ export function createTestAuthController(deps: TestSignInDependencies) {
 }
 
 async function handleTestSignIn(
-  deps: TestSignInDependencies,
+  deps: TestAuthControllerDependencies,
   request: Request,
 ): Promise<Response> {
   const input = await parseJsonBody(request, testSignInRequestSchema);
   if (!input) return rejectResponse();
-  return signInResultResponse(await testSignIn(deps, input));
+  const result = await testSignIn(deps, input);
+  if (result.ok) deps.log(`test-sign-in issued sub=${input.sub}`);
+  return signInResultResponse(result);
 }

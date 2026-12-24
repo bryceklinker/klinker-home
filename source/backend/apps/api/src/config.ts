@@ -20,6 +20,7 @@ const appSettingsSchema = z
       .int({ error: "PORT must be a positive integer" })
       .positive({ error: "PORT must be a positive integer" })
       .default(3000),
+    HOST: z.string().min(1, "HOST must not be empty").default("0.0.0.0"),
     ALLOW_TEST_AUTH: z
       .string()
       .optional()

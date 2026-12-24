@@ -17,6 +17,7 @@ describe("loadAppSettings", () => {
       FAMILY_ALLOWED_EMAILS: "",
       RELAY_TOKEN_SIGNING_KEY: "relay-signing-key-material",
       PORT: 3000,
+      HOST: "0.0.0.0",
       ALLOW_TEST_AUTH: false,
       TEST_AUTH_SECRET: "",
     });
@@ -91,6 +92,24 @@ describe("loadAppSettings", () => {
   it("throws a clear error when PORT is zero", () => {
     expect(() => loadAppSettings({ ...VALID_ENV, PORT: "0" })).toThrow(
       "PORT must be a positive integer",
+    );
+  });
+
+  it("carries through HOST when configured", () => {
+    const settings = loadAppSettings({ ...VALID_ENV, HOST: "127.0.0.1" });
+
+    expect(settings.HOST).toBe("127.0.0.1");
+  });
+
+  it("defaults HOST to 0.0.0.0 when unset", () => {
+    const settings = loadAppSettings(VALID_ENV);
+
+    expect(settings.HOST).toBe("0.0.0.0");
+  });
+
+  it("throws a clear error when HOST is an empty string", () => {
+    expect(() => loadAppSettings({ ...VALID_ENV, HOST: "" })).toThrow(
+      "HOST must not be empty",
     );
   });
 
