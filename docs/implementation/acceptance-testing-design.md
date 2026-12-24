@@ -131,8 +131,9 @@ double" rule while nothing is deployed (decided in issue #20,
   `RELAY_TOKEN_SIGNING_KEY`, `FAMILY_ID=acceptance-<run>`,
   `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`, a free `PORT`, and
   `HOST=127.0.0.1`;
-- waits for the port to accept connections with the backend PID still
-  alive, then passes `http://127.0.0.1:<port>`, the backend log path and
+- waits until the backend's own log reports `auth-api listening on
+  127.0.0.1:<port>` with its PID alive (proving this process bound the
+  port), then passes `http://127.0.0.1:<port>`, the backend log path and
   the secret to the tests as `TEST_RUNNER_FAMILYSYNC_*` environment
   variables (`xcodebuild` hands them to the test runner with the prefix
   stripped);
