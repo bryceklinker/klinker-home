@@ -169,9 +169,15 @@ and separation-of-concerns rules above:
 - **Test files are named `*.spec.ts`, not `*.test.ts`.** One suffix,
   consistently, so a reader (or a glob in CI/lint config) never has to
   check which of two synonyms a given file picked. Drop any qualifier
-  infix too — `authController.spec.ts`, not `authController.http.spec.ts`
-  — the qualifier isn't load-bearing for the glob or the reader and just
-  adds a word to parse.
+  infix too — `auth-controller.spec.ts`, not
+  `auth-controller.http.spec.ts` — the qualifier isn't load-bearing for
+  the glob or the reader and just adds a word to parse.
+- **TypeScript file names are kebab-case.** `static-allowlist-source.ts`,
+  not `staticAllowlistSource.ts` or `StaticAllowlistSource.ts` — the
+  exported identifier inside keeps whatever case fits its kind (a class
+  stays PascalCase, a function stays camelCase), but the file name on
+  disk is kebab-case either way, so a directory listing or an import
+  path never has to switch conventions mid-string.
 
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2

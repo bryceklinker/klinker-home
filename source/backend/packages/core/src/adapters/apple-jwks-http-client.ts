@@ -1,7 +1,7 @@
 import { createCache } from "cache-manager";
 import type { Cache } from "cache-manager";
 import type { JSONWebKeySet } from "jose";
-import type { AppleJwksClient } from "../ports/AppleJwksClient";
+import type { AppleJwksClient } from "../ports/apple-jwks-client";
 
 const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 const DEFAULT_MAX_AGE_SECONDS = 60;

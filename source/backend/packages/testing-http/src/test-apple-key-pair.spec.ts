@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { jwtVerify } from "jose";
-import { createTestAppleKeyPair } from "./testAppleKeyPair";
+import { createTestAppleKeyPair } from "./test-apple-key-pair";
 
 describe("createTestAppleKeyPair", () => {
   it("produces a JWKS and a signToken function whose tokens verify against that JWKS", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SignInRequestSchema } from "./signInRequest";
+import { SignInRequestSchema } from "./sign-in-request";
 
 describe("SignInRequestSchema", () => {
   it("accepts a body with a non-empty identityToken", () => {

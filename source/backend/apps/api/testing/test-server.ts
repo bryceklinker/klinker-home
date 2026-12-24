@@ -1,9 +1,9 @@
 import { Server } from "../src/server";
-import { createTestSignInDependencies } from "./testSignInDependencies";
+import { createTestSignInDependencies } from "./test-sign-in-dependencies";
 import type {
   TestSignInDependencies,
   TestSignInDependenciesOverrides,
-} from "./testSignInDependencies";
+} from "./test-sign-in-dependencies";
 
 export type TestServerHandle = {
   server: Server;

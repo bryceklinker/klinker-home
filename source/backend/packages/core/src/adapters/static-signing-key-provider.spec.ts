@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { StaticSigningKeyProvider } from "./staticSigningKeyProvider";
+import { StaticSigningKeyProvider } from "./static-signing-key-provider";
 
 describe("StaticSigningKeyProvider", () => {
   it("returns the configured key material as bytes", async () => {
