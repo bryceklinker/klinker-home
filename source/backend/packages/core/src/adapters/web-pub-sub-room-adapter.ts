@@ -1,5 +1,5 @@
 import { WebPubSubServiceClient } from "@azure/web-pubsub";
-import type { RelayEnvelope, RelayRoomPort } from "../ports/RelayRoomPort";
+import type { RelayEnvelope, RelayRoomPort } from "../ports/relay-room-port";
 
 export class WebPubSubRoomAdapter implements RelayRoomPort {
   private readonly client: WebPubSubServiceClient;

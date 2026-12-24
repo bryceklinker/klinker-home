@@ -1,6 +1,6 @@
 import { Server } from "../src/server";
-import { createTestRelayDependencies } from "./testRelayDependencies";
-import type { TestRelayDependenciesOverrides } from "./testRelayDependencies";
+import { createTestRelayDependencies } from "./test-relay-dependencies";
+import type { TestRelayDependenciesOverrides } from "./test-relay-dependencies";
 
 export type TestServerHandle = {
   server: Server;

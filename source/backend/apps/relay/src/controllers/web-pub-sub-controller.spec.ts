@@ -3,9 +3,9 @@ import {
   InMemoryRelayRoomPort,
   signValidRelayToken,
   TEST_FAMILY_ID,
-} from "../../testing/testRelayDependencies";
-import { startTestServer } from "../../testing/testServer";
-import type { TestServerHandle } from "../../testing/testServer";
+} from "../../testing/test-relay-dependencies";
+import { startTestServer } from "../../testing/test-server";
+import type { TestServerHandle } from "../../testing/test-server";
 
 class ThrowingRelayRoomPort extends InMemoryRelayRoomPort {
   override async broadcastToRoom(): Promise<void> {
@@ -15,6 +15,11 @@ class ThrowingRelayRoomPort extends InMemoryRelayRoomPort {
 
 const WEBHOOK_PATH = "/webhooks/web-pubsub";
 
+// The "ce-" prefix is the CloudEvents HTTP binary-mode binding (CNCF spec,
+// https://cloudevents.io/) -- the wire format Azure Web PubSub's
+// event-handler webhook uses to deliver connect/message/disconnect
+// notifications. ce-type, ce-hub, and ce-connectionid are real header names
+// from that spec/Azure's extension to it, not placeholders invented here.
 function cloudEventHeaders(
   type: string,
   connectionId: string,

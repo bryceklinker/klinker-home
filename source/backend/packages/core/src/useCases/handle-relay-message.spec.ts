@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { SignJWT } from "jose";
-import { handleRelayMessage } from "./handleRelayMessage";
-import type { RelayMessageDependencies, RelayMessageInput } from "./handleRelayMessage";
-import type { RelayEnvelope, RelayRoomPort } from "../ports/RelayRoomPort";
+import { handleRelayMessage } from "./handle-relay-message";
+import type { RelayMessageDependencies, RelayMessageInput } from "./handle-relay-message";
+import type { RelayEnvelope, RelayRoomPort } from "../ports/relay-room-port";
 import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
 
 const FAMILY_ID = "family-1";

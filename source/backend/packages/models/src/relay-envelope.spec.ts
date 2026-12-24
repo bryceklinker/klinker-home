@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { RelayEnvelopeSchema } from "./relayEnvelope";
+import { RelayEnvelopeSchema } from "./relay-envelope";
 
 describe("RelayEnvelopeSchema", () => {
   it("accepts a well-formed envelope", () => {

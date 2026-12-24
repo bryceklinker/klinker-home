@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { createWebPubSubController } from "./controllers/webPubSubController";
+import { createWebPubSubController } from "./controllers/web-pub-sub-controller";
 import type { RelayMessageDependencies } from "@family-sync/core";
 
 function buildElysiaApp(deps: RelayMessageDependencies) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { createTestRelayDependencies } from "../testing/testRelayDependencies";
+import { createTestRelayDependencies } from "../testing/test-relay-dependencies";
 import { Server } from "./server";
 
 describe("Server", () => {

@@ -1,6 +1,6 @@
 import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
-import { WebPubSubRoomAdapter } from "../adapters/webPubSubRoomAdapter";
-import type { RelayMessageDependencies } from "./handleRelayMessage";
+import { WebPubSubRoomAdapter } from "../adapters/web-pub-sub-room-adapter";
+import type { RelayMessageDependencies } from "./handle-relay-message";
 
 export type RelayConfig = {
   familyId: string;

@@ -1,5 +1,5 @@
 import { verifyRelayToken } from "../domain/relayToken";
-import type { RelayEnvelope, RelayRoomPort } from "../ports/RelayRoomPort";
+import type { RelayEnvelope, RelayRoomPort } from "../ports/relay-room-port";
 import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
 
 export type RelayMessageDependencies = {
