@@ -64,7 +64,12 @@ of Apple's real servers.
 - **`ttlSeconds` exists to exercise expiry.** It lets a journey get a
   token that expires within seconds, so the verify-screen and
   re-verify-before-a-change journeys run without waiting an hour. It is
-  honoured only on this path.
+  honoured only on this path, and clamped so it can only shorten a token.
+- **Re-verification is observable.** Each issued test token logs
+  `test-sign-in issued sub=<sub>`. The runner gets the backend log path
+  (`FAMILYSYNC_BACKEND_LOG`), and the re-verify journey asserts the count
+  for its own sub, so a missing gate fails the journey rather than
+  passing silently.
 - **`ALLOW_TEST_AUTH` is set only on the `dev` Pulumi stack, never
   `prod`.** Recommend this be a **hard guard in the Pulumi program
   itself** — code that refuses to wire that environment variable into any
@@ -124,8 +129,10 @@ double" rule while nothing is deployed (decided in issue #20,
 - checks `bun` is available, then starts the API from `source/backend`
   with `ALLOW_TEST_AUTH=true`, a per-run random `TEST_AUTH_SECRET` and
   `RELAY_TOKEN_SIGNING_KEY`, `FAMILY_ID=acceptance-<run>`,
-  `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`, and a free `PORT`;
-- waits for the port to accept connections, then passes the base URL and
+  `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`, a free `PORT`, and
+  `HOST=127.0.0.1`;
+- waits for the port to accept connections with the backend PID still
+  alive, then passes `http://127.0.0.1:<port>`, the backend log path and
   the secret to the tests as `TEST_RUNNER_FAMILYSYNC_*` environment
   variables (`xcodebuild` hands them to the test runner with the prefix
   stripped);
@@ -133,8 +140,11 @@ double" rule while nothing is deployed (decided in issue #20,
   `artifacts/acceptance/` when the run fails.
 
 If `bun` is missing locally, the stage skips with a loud notice, per
-`implementation-guidance.md`'s graceful-degradation rule; CI, which always
-has both toolchains, is the run that counts.
+`implementation-guidance.md`'s graceful-degradation rule. In CI (`CI` or
+`GITHUB_ACTIONS` set) a missing `bun` fails the stage instead, so CI can
+never go green without running the UI suites. Every test has a 300 s
+timeout, so a hung run fails with a spindump instead of holding the
+simulator lock.
 
 Once `dev` is deployed, acceptance swaps to it. Acceptance tests then run
 against the `dev` Pulumi stack already planned

@@ -42,7 +42,7 @@ commands:
 # (per-run random secrets, FAMILY_ID=acceptance-<run>, a free port), passes
 # its URL and secret to the tests as TEST_RUNNER_FAMILYSYNC_*, stops it on
 # exit, and keeps its log in artifacts/acceptance on failure. No bun locally
-# -> the stage skips loudly. The app drives a local simulator built with the
+# -> the stage skips loudly; no bun in CI (CI/GITHUB_ACTIONS set) -> it fails. The app drives a local simulator built with the
 # UITest configuration (UITEST_BUILD). Each test gets a fresh on-disk store
 # via the FAMILYSYNC_STORE_URL launch environment variable, and the backend
 # keeps no state, so there is nothing to clean up between runs. Acceptance

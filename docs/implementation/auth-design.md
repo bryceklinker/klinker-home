@@ -111,7 +111,12 @@ this exception is accepted and how it's scoped).
 - **Issues a normal relay token**, through the same issuance as
   `/auth/sign-in`, and returns the same `{ relayToken, expiresAt }`.
   `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is
-  honoured only on this path.
+  honoured only on this path and can only shorten a token (it is clamped
+  to the normal relay-token TTL).
+- **Loud when on:** the server logs a startup `WARNING: ALLOW_TEST_AUTH
+  is enabled` line, and one `test-sign-in issued sub=<sub>` line per
+  issued token (no secret, token or email). Acceptance tests count those
+  lines to prove re-verification happened.
 - **Rejection:** a wrong secret or an email not on the allowlist gets a
   403 with an empty body, the same as `/auth/sign-in`.
 

@@ -124,7 +124,12 @@ What each stage does, per stack:
   `artifacts/<suite>/backend-<stamp>.log` when the run fails — see
   acceptance-testing-design.md's "Environment". If `bun` isn't installed,
   those stages are skipped with a loud notice under the
-  graceful-degradation rule below, even when Xcode is present.
+  graceful-degradation rule below, even when Xcode is present. **In CI**
+  (`CI` or `GITHUB_ACTIONS` set) a missing `bun` fails those stages
+  instead: CI is where a silent skip can never be a question.
+- **`archive` enforces the test-auth boundary.** After archiving, it
+  fails if any file in the Release `.app` contains `test-sign-in`,
+  `TestAuthenticator`, `TestSignInRequest` or `FAMILYSYNC_TEST_`.
 - **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side):
   `bun x prettier --check .`, `bun x eslint .`, `bun build ...`, `bun test`.
@@ -175,7 +180,7 @@ screenshots (`IOS_ACCEPTANCE_DESTINATION`, `IOS_SCREENSHOT_DESTINATION`).
 A simulator created during the job took about 25 minutes to install the
 app. xcodegen, swiftlint, swiftformat and xcbeautify come from Homebrew.
 
-Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs Bun (`oven-sh/setup-bun`, pinned by SHA), because the UI suites start the local auth API, and changes under `source/backend/**` trigger the workflow too:
+Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs Bun 1.4.5 (`oven-sh/setup-bun`, the action pinned by SHA; `backend-ci` still installs `latest`), because the UI suites start the local auth API, and changes under `source/backend/**` trigger the workflow too:
 
 | Job | Command | Proves |
 | --- | --- | --- |
