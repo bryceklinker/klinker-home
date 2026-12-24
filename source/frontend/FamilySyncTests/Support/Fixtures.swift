@@ -90,10 +90,17 @@ final class PendingVerifier {
         return await withCheckedContinuation { waiters.append($0) }
     }
 
-    func approve(afterPending count: Int) async {
-        while waiters.count < count {
+    // Why: bounded so a model that never verifies fails the test instead of hanging it.
+    func waitUntilPending(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0 ..< 10000 where waiters.count < count {
             await Task.yield()
         }
+        guard waiters.count < count else { return }
+        Issue.record("expected \(count) pending verifications, saw \(waiters.count)", sourceLocation: sourceLocation)
+    }
+
+    func approve(afterPending count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waitUntilPending(count, sourceLocation: sourceLocation)
         isApproved = true
         waiters.forEach { $0.resume(returning: true) }
         waiters = []

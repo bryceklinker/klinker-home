@@ -2,7 +2,8 @@
 import Testing
 
 @MainActor
-@Test func givenAddInFlight_whenSameAddSubmittedAgain_thenOnlyOneTodoCreated() async throws {
+@Test(.timeLimit(.minutes(1)))
+func givenAddInFlight_whenSameAddSubmittedAgain_thenOnlyOneTodoCreated() async throws {
     let verifier = PendingVerifier()
     let list = try TodoListModel(context: makeContext { await verifier.verify() })
     let submission = Submission()
@@ -15,11 +16,12 @@ import Testing
 }
 
 @MainActor
-@Test func givenSubmissionRunning_whenRead_thenInFlightUntilItFinishes() async {
+@Test(.timeLimit(.minutes(1)))
+func givenSubmissionRunning_whenRead_thenInFlightUntilItFinishes() async {
     let verifier = PendingVerifier()
     let submission = Submission()
     let running = Task { await submission.run { await verifier.verify() } }
-    await Task.yield()
+    await verifier.waitUntilPending(1)
     #expect(submission.isInFlight)
     await verifier.approve(afterPending: 1)
     _ = await running.value
