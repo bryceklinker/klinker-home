@@ -64,7 +64,8 @@ func givenVerified_whenListChangeAttempted_thenAppliedAfterOneVerification(chang
 }
 
 @MainActor
-@Test func givenPendingVerification_whenCompletedTwiceAtOnce_thenItemStaysCompleted() async throws {
+@Test(.timeLimit(.minutes(1)))
+func givenPendingVerification_whenCompletedTwiceAtOnce_thenItemStaysCompleted() async throws {
     let verifier = PendingVerifier()
     let item = TodoItem.newOneOff(title: "Dry cleaning", stamp: stamp)
     let store = try SwiftDataTodoStore.inMemory()

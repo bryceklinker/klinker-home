@@ -13,8 +13,7 @@ final class TodoListAcceptanceTests: AcceptanceTestCase {
         row("Pick up dry cleaning")
         assertGone("emptyState")
 
-        toggle("Take out the trash").tap()
-        XCTAssertEqual(toggle("Take out the trash").value as? String, "Done")
+        assertTogglingFlipsDoneBackAndForth("Take out the trash")
 
         let oneOffDelete = deleteButtonAfterSwipingLeft("Pick up dry cleaning")
         XCTAssertTrue(oneOffDelete.waitForExistence(timeout: Self.timeout), "swiping a one-off revealed no Delete")
@@ -26,6 +25,13 @@ final class TodoListAcceptanceTests: AcceptanceTestCase {
         relaunch()
         XCTAssertEqual(toggle("Take out the trash").value as? String, "Done")
         assertGone("row.Pick up dry cleaning")
+    }
+
+    private func assertTogglingFlipsDoneBackAndForth(_ title: String) {
+        for expected in ["Done", "Not done", "Done"] {
+            toggle(title).tap()
+            XCTAssertEqual(toggle(title).value as? String, expected)
+        }
     }
 
     private func deleteButtonAfterSwipingLeft(_ title: String) -> XCUIElement {

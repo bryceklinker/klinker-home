@@ -108,7 +108,9 @@ private final class Harness {
     #expect(harness.model.state == .needsVerification(message: nil))
 }
 
-@MainActor @Test func givenSignInInFlight_whenTappedAgain_thenSecondTapIsIgnored() async throws {
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func givenSignInInFlight_whenTappedAgain_thenSecondTapIsIgnored() async throws {
     let harness = try Harness()
     let first = Task { await harness.model.signIn() }
     await harness.authenticator.waitUntilHeld()
@@ -186,7 +188,9 @@ private let capturedBryce = CapturedName(sub: "sub-a", displayName: "Bryce")
     #expect(harness.store.load() == nil)
 }
 
-@MainActor @Test func givenTokenExpired_whenTwoChangesVerifyAtOnce_thenOneAuthenticationAnswersBoth() async throws {
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func givenTokenExpired_whenTwoChangesVerifyAtOnce_thenOneAuthenticationAnswersBoth() async throws {
     let harness = try Harness(stored: session())
     harness.expireToken()
     let first = Task { await harness.model.ensureVerified() }

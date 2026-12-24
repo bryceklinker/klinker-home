@@ -101,7 +101,7 @@ class AcceptanceTestCase: XCTestCase {
         XCTAssertEqual(count, expected, message, file: file, line: line)
     }
 
-    private func testSignInCount() throws -> Int {
+    func testSignInCount() throws -> Int {
         let name = "FAMILYSYNC_BACKEND_LOG"
         guard let path = ProcessInfo.processInfo.environment[name], !path.isEmpty else {
             throw MissingRunnerEnvironment(name: name)
