@@ -16,6 +16,7 @@ FAILED_BUNDLES_KEPT=3
 TEST_ALLOWANCE_SECONDS=300
 BACKEND_DIR=source/backend
 BACKEND_READY_SECONDS=30
+BACKEND_HOST=127.0.0.1
 APPROVED_ACCEPTANCE_EMAIL=approved@acceptance.test
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FAST_STAGES=(format-check lint build test)
@@ -187,18 +188,17 @@ backend_failed_to_start() {
 }
 
 # Why: the port comes from free_port and is only reserved once the backend binds it, so another
-# process can race onto it; a connection alone could reach that listener, so readiness also
-# requires that the backend is still alive once the port answers.
+# process can race onto it and answer connections. Only the backend's own listening line, from a
+# process still alive, proves that this run's backend holds the port.
 wait_for_backend() {
   local port="$1" log="$2" deadline=$((SECONDS + BACKEND_READY_SECONDS))
-  until (: >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+  until grep -qxF "auth-api listening on $BACKEND_HOST:$port" "$log" 2>/dev/null; do
     kill -0 "$backend_pid" 2>/dev/null || { backend_failed_to_start "exited before listening on port $port" "$log"; return 1; }
     ((SECONDS < deadline)) ||
-      { backend_failed_to_start "did not accept connections on port $port within ${BACKEND_READY_SECONDS}s" "$log"; return 1; }
+      { backend_failed_to_start "did not report listening on port $port within ${BACKEND_READY_SECONDS}s" "$log"; return 1; }
     sleep 0.2
   done
-  kill -0 "$backend_pid" 2>/dev/null ||
-    backend_failed_to_start "exited, yet port $port accepts connections (another process holds it)" "$log"
+  kill -0 "$backend_pid" 2>/dev/null || backend_failed_to_start "exited after listening on port $port" "$log"
 }
 
 # Why: until the dev stack exists (#10/#12) the UI suites sign in against the real API run
@@ -210,11 +210,11 @@ start_backend() {
   [[ -d "$BACKEND_DIR/node_modules" ]] || (cd "$BACKEND_DIR" && bun install --frozen-lockfile) || return 1
   port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
     TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
-  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port" \
+  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://$BACKEND_HOST:$port" \
     TEST_RUNNER_FAMILYSYNC_BACKEND_LOG="$PWD/$log"
   (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
     RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
-    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST=127.0.0.1 PORT="$port" \
+    FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST="$BACKEND_HOST" PORT="$port" \
     bun apps/api/src/index.ts) >"$log" 2>&1 &
   backend_pid=$!
   echo "backend: pid $backend_pid on $TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL (log: $log)"
@@ -314,16 +314,19 @@ ios_archive() {
 }
 
 # Why: the test-auth sign-in path must be compiled out of Release (sign-in design, criterion
-# 13). Every file in the bundle is scanned, since Debug-style builds keep the code in a dylib.
+# 13). Every file in the bundle is scanned, since Debug-style builds keep the code in a dylib. Each
+# failure is checked explicitly, so the result is the same whether or not errexit is in force.
 assert_no_test_auth() {
-  local app="$1" file marker found markers=()
+  local app="$1" file marker text matches found="" markers=()
   [[ -d "$app" ]] || { echo "test-auth check: no app at $app" >&2; return 1; }
   for marker in "${TEST_AUTH_MARKERS[@]}"; do markers+=(-e "$marker"); done
-  found="$(find "$app" -type f -print0 | while IFS= read -r -d '' file; do
-    strings -a "$file" | grep -F "${markers[@]}" | sort -u | sed "s|^|  ${file#"$app"/}: |"
-  done)"
+  while IFS= read -r -d '' file; do
+    text="$(strings -a "$file")" || { echo "test-auth check: strings failed on $file" >&2; return 1; }
+    matches="$(grep -F "${markers[@]}" <<<"$text" | sort -u | sed "s|^|  ${file#"$app"/}: |")" || true
+    [[ -z "$matches" ]] || found+="$matches"$'\n'
+  done < <(find "$app" -type f -print0)
   if [[ -n "$found" ]]; then
-    printf 'test-auth code found in %s (criterion 13):\n%s\n' "$app" "$found" >&2
+    printf 'test-auth code found in %s (criterion 13):\n%s' "$app" "$found" >&2
     return 1
   fi
   echo "test-auth check: none of ${TEST_AUTH_MARKERS[*]} in $app"
