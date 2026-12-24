@@ -19,18 +19,18 @@ const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 const DEFAULT_ALLOWED_EMAIL = "member@icloud.com";
 const DEFAULT_SIGNING_KEY = "test-relay-signing-key";
 
-export type TestSignInDependencies = SignInDependencies & {
+export type SignInFixtureDependencies = SignInDependencies & {
   signToken: (claims: Record<string, unknown>) => Promise<string>;
 };
 
-export type TestSignInDependenciesOverrides = {
+export type SignInFixtureDependenciesOverrides = {
   allowlistSource?: AllowlistSource;
   signingKeyProvider?: SigningKeyProvider;
 };
 
-export async function createTestSignInDependencies(
-  overrides: TestSignInDependenciesOverrides = {},
-): Promise<TestSignInDependencies> {
+export async function createSignInFixtureDependencies(
+  overrides: SignInFixtureDependenciesOverrides = {},
+): Promise<SignInFixtureDependencies> {
   const appleKeyPair = await createTestAppleKeyPair();
   mockHttpResponse(APPLE_JWKS_URL, { body: appleKeyPair.jwks });
 
@@ -41,7 +41,7 @@ export async function createTestSignInDependencies(
 }
 
 function buildDefaultDependencies(
-  overrides: TestSignInDependenciesOverrides,
+  overrides: SignInFixtureDependenciesOverrides,
 ): SignInDependencies {
   return {
     jwksClient: new AppleJwksHttpClient(),

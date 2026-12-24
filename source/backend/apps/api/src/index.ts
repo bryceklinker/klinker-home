@@ -13,4 +13,4 @@ const server = new Server(deps, {
   isEnabled: settings.ALLOW_TEST_AUTH,
   secret: settings.TEST_AUTH_SECRET,
 });
-server.listen(settings.PORT);
+server.listen(settings.PORT, settings.HOST);

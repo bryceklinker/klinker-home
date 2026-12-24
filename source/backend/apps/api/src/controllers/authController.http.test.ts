@@ -6,7 +6,7 @@ import {
   TEST_AUDIENCE,
   TEST_FAMILY_ID,
   TEST_ISSUER,
-} from "../../testing/testSignInDependencies";
+} from "../../testing/signInFixtureDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
@@ -51,6 +51,19 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
     const { payload: relayClaims } = await jwtVerify(payload.relayToken, signingKey);
     expect(relayClaims.sub).toBe("apple-sub-123");
     expect(relayClaims["familyId"]).toBe(TEST_FAMILY_ID);
+  });
+
+  it("logs nothing for a successful sign-in", async () => {
+    handle = await startTestServer();
+    const identityToken = await handle.deps.signToken(
+      appleClaimsFor("member@icloud.com"),
+    );
+    const linesBeforeSignIn = [...handle.logLines];
+
+    const response = await postSignIn(handle, { identityToken });
+
+    expect(response.status).toBe(200);
+    expect(handle.logLines).toEqual(linesBeforeSignIn);
   });
 
   it("passes each request's own body through intact, independent of prior requests", async () => {
