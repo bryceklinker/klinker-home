@@ -122,16 +122,18 @@ What each stage does, per stack:
   `bun run format:check`, `lint` runs `bun run lint`, `build` runs
   `bun run typecheck` then `bun run build`, and `test` runs `bun run
   test` — each from `source/backend`, where the root `package.json`'s
-  script delegates to `bun run --filter '*' <script>` across its four
-  workspaces (`apps/api`, `packages/core`, `packages/models`,
-  `packages/testing-http`). `typecheck` runs ahead of `build` under the
+  script delegates to `bun run --filter '*' <script>` across its five
+  workspaces (`apps/api`, `apps/relay`, `packages/core`,
+  `packages/models`, `packages/testing-http`). `typecheck` runs ahead of `build` under the
   `build` stage because Bun's bundler transpiles without type-checking,
   so `build` alone would let a type error through; `tsc --noEmit` is each
-  workspace's own dedicated check for that. `archive` builds the auth
-  API's Docker image (`docker build -f
-  source/backend/apps/api/Dockerfile -t auth-api:ci source/backend`) —
+  workspace's own dedicated check for that. `archive` builds both
+  deployable apps' Docker images (`docker build -f
+  source/backend/apps/api/Dockerfile -t auth-api:ci source/backend`, then
+  `docker build -f source/backend/apps/relay/Dockerfile -t relay:ci
+  source/backend`) —
   the backend's equivalent of the iOS archive stage: the shipping
-  artifact, proved buildable, never part of the no-argument run.
+  artifacts, proved buildable, never part of the no-argument run.
   `acceptance` and `screenshots` have no backend equivalent and are a
   no-op for this stack. The Pulumi program (infrastructure-design.md) has
   no `verify.sh` stage yet — it has no tests of its own to run this way.
@@ -222,8 +224,8 @@ backend needs no macOS dependency, unlike the iOS side (see
 
 | Step | Command | Proves |
 | --- | --- | --- |
-| `scripts/verify.sh` | `scripts/verify.sh` | format-check, lint, build (incl. typecheck), unit tests across all four backend workspaces (the required Lane 2 check) |
-| `scripts/verify.sh archive` | `scripts/verify.sh archive` | the auth API's Docker image actually builds |
+| `scripts/verify.sh` | `scripts/verify.sh` | format-check, lint, build (incl. typecheck), unit tests across all five backend workspaces (the required Lane 2 check) |
+| `scripts/verify.sh archive` | `scripts/verify.sh archive` | both the auth API's and the relay's Docker images actually build |
 
 A single `bun install --frozen-lockfile` (in `source/backend`, where the
 lockfile lives) precedes both, same as `frontend-ci.yaml` installs its

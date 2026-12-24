@@ -8,3 +8,12 @@ export type { SigningKeyProvider } from "./ports/signing-key-provider";
 export { StaticAllowlistSource } from "./adapters/static-allowlist-source";
 export { StaticSigningKeyProvider } from "./adapters/static-signing-key-provider";
 export { AppleJwksHttpClient } from "./adapters/apple-jwks-http-client";
+export { handleRelayMessage } from "./useCases/handle-relay-message";
+export type {
+  RelayMessageDependencies,
+  RelayMessageInput,
+} from "./useCases/handle-relay-message";
+export type { RelayRoomPort, RelayEnvelope } from "./ports/relay-room-port";
+export { WebPubSubRoomAdapter } from "./adapters/web-pub-sub-room-adapter";
+export { createRelayDependencies } from "./useCases/create-relay-dependencies";
+export type { RelayConfig } from "./useCases/create-relay-dependencies";

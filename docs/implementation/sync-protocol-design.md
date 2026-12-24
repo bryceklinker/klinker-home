@@ -43,7 +43,7 @@ which is the conflict-resolution clock for that item's content and travels
 | `type`               | Direction | `payload` (parsed) shape |
 |----------------------|-----------|---------------------------|
 | `auth`               | client → server | `{ "token": "<relay JWT>" }` |
-| `auth_ok`            | server → client | `{ "peerId": "p_123", "connectedPeers": ["p_456"] }` |
+| `auth_ok`            | server → client | `{ "peerId": "p_123", "connectedPeers": ["p_456"] }` — `connectedPeers` is currently always `[]`; see backend-relay-design.md's "Deferred: accurate peer presence" |
 | `presence`           | server → client | `{ "connectedPeers": ["p_456", "p_789"] }` |
 | `publish`            | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123", "todoItems": [ /* TodoItemDTO[] */ ], "recurringTemplates": [ /* RecurringTemplateDTO[] */ ] }` |
 | `request_full_state` | client ↔ relay (broadcast to other peers in the room) | `{ "senderPeerId": "p_123" }` |

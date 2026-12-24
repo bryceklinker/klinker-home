@@ -12,6 +12,7 @@ ARCHIVE_PATH=artifacts/archive/FamilySync.xcarchive
 SCREENSHOT_DEVICE_TYPE="${IOS_SCREENSHOT_DEVICE_TYPE:-iPhone-17-Pro-Max}"
 BACKEND_DIR=source/backend
 BACKEND_IMAGE_TAG=auth-api:ci
+BACKEND_RELAY_IMAGE_TAG=relay:ci
 LOCK_ROOT="${TMPDIR:-/tmp}/familysync-verify-locks"
 PROJECT_LOCK="project-$(pwd | cksum | cut -d' ' -f1)"
 FAILED_BUNDLES_KEPT=3
@@ -237,7 +238,8 @@ backend_stage() {
     lint) (cd "$BACKEND_DIR" && bun run lint) ;;
     build) (cd "$BACKEND_DIR" && bun run typecheck && bun run build) ;;
     test) (cd "$BACKEND_DIR" && bun run test) ;;
-    archive) docker build -f "$BACKEND_DIR/apps/api/Dockerfile" -t "$BACKEND_IMAGE_TAG" "$BACKEND_DIR" ;;
+    archive) docker build -f "$BACKEND_DIR/apps/api/Dockerfile" -t "$BACKEND_IMAGE_TAG" "$BACKEND_DIR" &&
+      docker build -f "$BACKEND_DIR/apps/relay/Dockerfile" -t "$BACKEND_RELAY_IMAGE_TAG" "$BACKEND_DIR" ;;
   esac
 }
 
