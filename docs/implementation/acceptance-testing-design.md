@@ -65,11 +65,10 @@ of Apple's real servers.
   token that expires within seconds, so the verify-screen and
   re-verify-before-a-change journeys run without waiting an hour. It is
   honoured only on this path, and clamped so it can only shorten a token.
-- **Re-verification is observable.** Each issued test token logs
-  `test-sign-in issued sub=<sub>`. The runner gets the backend log path
-  (`FAMILYSYNC_BACKEND_LOG`), and the re-verify journey asserts the count
-  for its own sub, so a missing gate fails the journey rather than
-  passing silently.
+- **Re-verification is observable.** Each issued test token produces a
+  log entry naming the subject. The runner can read the backend's log, and
+  the re-verify journey asserts the count for its own subject, so a
+  missing gate fails the journey rather than passing silently.
 - **`ALLOW_TEST_AUTH` is set only on the `dev` Pulumi stack, never
   `prod`.** Recommend this be a **hard guard in the Pulumi program
   itself** — code that refuses to wire that environment variable into any
@@ -81,15 +80,13 @@ of Apple's real servers.
   (`auth-design.md`), a cheap, codified guard is worth having. Treat a
   misconfigured `ALLOW_TEST_AUTH` as the single worst possible bug this
   project could ship, and design the guard accordingly. This guard belongs to
-  #10, where the stacks are defined; the local API that `verify.sh` starts
+  #10, where the stacks are defined; the local API the verify script starts
   sets `ALLOW_TEST_AUTH` for its own process only.
 - **One narrowly-scoped addition to the iOS app**, compiled in only under
-  a dedicated build configuration used for UI testing: the `UITest`
-  configuration (Debug-based, in `source/frontend/project.yml`), which
-  sets the compilation condition `UITEST_BUILD`. Under `#if UITEST_BUILD`,
-  `TestAuthenticator` is an alternate login path that calls the test-auth
-  endpoint instead of `ASAuthorizationController`. The acceptance and
-  screenshot schemes test with `UITest`. This is the one piece of the app
+  a dedicated build configuration used for UI testing (Debug-based, with
+  a compilation condition that turns the path on): an alternate login path
+  that calls the test-auth endpoint instead of Apple's sheet. The
+  acceptance and screenshot schemes test with it. This is the one piece of the app
   that genuinely isn't byte-for-byte the Release build; the Release/App
   Store configuration never compiles this path in at all.
 - **The test secret** is never hardcoded in the app or the test suite's
@@ -111,9 +108,9 @@ a direct, pleasant consequence of the relay's own no-persistence design
 The only state that can leak between runs is **local** (each simulator's
 on-device store). Increment 1 (local-only, no backend yet) handles it
 per test instead of per run: each XCUITest launches the app with
-`FAMILYSYNC_STORE_URL` pointing at a fresh store file and
-`FAMILYSYNC_KEYCHAIN_SERVICE` naming a fresh Keychain service (so no
-session leaks between tests; both are honoured only in `UITEST_BUILD`), on a dedicated
+`FAMILYSYNC_STORE_URL` pointing at a fresh store file and a fresh
+Keychain service (so no session leaks between tests; launch overrides are
+honoured only in the UI-test build), on a dedicated
 "FamilySync Acceptance" simulator that nothing else installs onto (see
 `implementation-guidance.md`'s verify contract). Run the suite with the
 Mac awake: a host that sleeps mid-run produces "Timed out while
@@ -126,26 +123,22 @@ journey also signs in) starts and stops itself.
 Running the real API locally keeps the "real thing, not a code-level
 double" rule while nothing is deployed (decided in issue #20,
 `2026-12-23-ios-sign-in-design.md`). The script:
-- checks `bun` is available, then starts the API from `source/backend`
-  with `ALLOW_TEST_AUTH=true`, a per-run random `TEST_AUTH_SECRET` and
-  `RELAY_TOKEN_SIGNING_KEY`, `FAMILY_ID=acceptance-<run>`,
-  `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`, a free `PORT`, and
-  `HOST=127.0.0.1`;
-- waits until the backend's own log reports `auth-api listening on
-  127.0.0.1:<port>` with its PID alive (proving this process bound the
-  port), then passes `http://127.0.0.1:<port>`, the backend log path and
-  the secret to the tests as `TEST_RUNNER_FAMILYSYNC_*` environment
-  variables (`xcodebuild` hands them to the test runner with the prefix
-  stripped);
-- stops the API on every exit path, and keeps the backend log in
-  `artifacts/acceptance/` when the run fails.
+- starts the API with test auth enabled, a per-run random test secret
+  and signing key, a per-run family with one approved email, and a free
+  port bound to loopback only, so the test route never listens on the LAN;
+- waits until the backend itself reports it is listening on that address
+  with its process alive (proving this process bound the port), then
+  passes the address, the secret and the backend log location to the test
+  runner;
+- stops the API on every exit path, and keeps the backend log as a run
+  artifact when the run fails.
 
 If `bun` is missing locally, the stage skips with a loud notice, per
 `implementation-guidance.md`'s graceful-degradation rule. In CI (`CI` or
 `GITHUB_ACTIONS` set) a missing `bun` fails the stage instead, so CI can
-never go green without running the UI suites. Every test has a 300 s
-timeout, so a hung run fails with a spindump instead of holding the
-simulator lock.
+never go green without running the UI suites. Every test has a
+timeout, so a hung run fails with a diagnostic instead of holding the
+simulator.
 
 Once `dev` is deployed, acceptance swaps to it. Acceptance tests then run
 against the `dev` Pulumi stack already planned
@@ -160,8 +153,8 @@ Per-run, centralized in the test harness/fixture (never per-test opt-in):
 - **Application logs** from the auth API and whatever the relay exposes
   (Azure Web PubSub's own diagnostic logs — see `observability-design.md`)
   at debug-equivalent verbosity for the run.
-  Against the local API, that's the API's own output, saved as
-  `artifacts/acceptance/backend-<stamp>.log` and kept when the run fails.
+  Against the local API, that's the API's structured log output, saved
+  per run and kept when the run fails.
 - **The UI record** for Layer 2: Xcode's test result bundle attachments —
   screenshot on failure, and a session recording if the harness supports
   it — turned on for the run, not behind a retry flag.

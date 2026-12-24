@@ -120,18 +120,22 @@ What each stage does, per stack:
   for acceptance, a simulator log slice) as
   `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
 - **`acceptance` and `screenshots` also need Bun.** Until the `dev` stack exists (#10/#12),
-  the stage starts the real Bun auth API from `source/backend` with test
-  auth enabled and per-run secrets, points the UI tests at it, stops it on
-  every exit path, and keeps its log as
-  `artifacts/<suite>/backend-<stamp>.log` when the run fails — see
+  the stage starts the real Bun auth API with test auth enabled and
+  per-run secrets, points the UI tests at it, stops it on every exit
+  path, and keeps its log when the run fails — see
   acceptance-testing-design.md's "Environment". If `bun` isn't installed,
   those stages are skipped with a loud notice under the
   graceful-degradation rule below, even when Xcode is present. **In CI**
   (`CI` or `GITHUB_ACTIONS` set) a missing `bun` fails those stages
   instead: CI is where a silent skip can never be a question.
 - **`archive` enforces the test-auth boundary.** After archiving, it
-  fails if any file in the Release `.app` contains `test-sign-in`,
-  `TestAuthenticator`, `TestSignInRequest` or `FAMILYSYNC_TEST_`.
+  scans every file in the Release app and fails if any test-auth marker
+  is present, so the test login path can never ship.
+- **The script is split by what changes together.** The entry point stays
+  `scripts/verify.sh`; the iOS stages, the backend stages and the local
+  API lifecycle live in separately sourced pieces, because they change
+  for different reasons and a change to one shouldn't mean reading the
+  others.
 - **Backend** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side; only if
   `bun` is actually available): `format-check` runs
@@ -211,7 +215,7 @@ screenshots (`IOS_ACCEPTANCE_DESTINATION`, `IOS_SCREENSHOT_DESTINATION`).
 A simulator created during the job took about 25 minutes to install the
 app. xcodegen, swiftlint, swiftformat and xcbeautify come from Homebrew.
 
-Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs Bun 1.4.5 (`oven-sh/setup-bun`, the action pinned by SHA; `backend-ci` still installs `latest`), because the UI suites start the local auth API, and changes under `source/backend/**` trigger the workflow too:
+Four parallel jobs, each one `scripts/verify.sh` call. Every leg installs a pinned Bun, because the UI suites start the local auth API, and backend changes trigger the workflow too:
 
 | Job | Command | Proves |
 | --- | --- | --- |

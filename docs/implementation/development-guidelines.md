@@ -151,6 +151,17 @@ the rest of these docs already assume.
   constraint the code can't express on its own (the few already in these
   docs, e.g. *why* the relay never persists content, are exactly that
   kind of comment, just at the design-doc level rather than in code).
+  In practice, write a why-comment only where the code would otherwise
+  look wrong and be "fixed" into a bug (a delegate the OS holds weakly, a
+  deliberately swallowed error); don't cite issues or criteria, restate
+  docs, or narrate. One plain sentence is usually enough.
+- **Docs record design and decisions; code identifiers belong in code.**
+  Markdown docs describe the shape of the system, the decisions and why
+  they were made. They don't name classes, views, files, functions,
+  Keychain keys or similar specifics: the code already holds those, and
+  keeping both in sync is wasted effort that drifts silently. Wire
+  contracts (endpoint paths, status codes, environment settings an
+  operator sets) are design and stay.
 - **No duplicated branching over the same `kind`.** The `TodoItem.kind`
   (recurring vs. ad-hoc) or message `type` discriminator
   (`sync-protocol-design.md`) should be switched on in exactly one place
