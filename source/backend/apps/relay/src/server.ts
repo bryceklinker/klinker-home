@@ -22,7 +22,7 @@ export class Server {
   listen(port: number): void {
     this.elysia.listen({ port }, (server) => {
       this.resolvedPort = requirePort(server);
-      this.logger.info(`relay listening on :${this.resolvedPort}`);
+      this.logger.info("relay listening", { port: this.resolvedPort });
     });
   }
 

@@ -7,7 +7,7 @@ export type TestAuthSettings = { isEnabled: boolean; secret: string };
 
 const TEST_AUTH_DISABLED: TestAuthSettings = { isEnabled: false, secret: "" };
 const TEST_AUTH_WARNING =
-  "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
+  "test auth is enabled: /auth/test-sign-in is live, never enable this outside dev";
 
 function buildElysiaApp(
   deps: SignInDependencies,
@@ -46,10 +46,14 @@ export class Server {
   }
 
   listen(port: number, hostname: string): void {
-    if (this.isTestAuthEnabled) this.logger.warn(TEST_AUTH_WARNING);
+    if (this.isTestAuthEnabled)
+      this.logger.warn(TEST_AUTH_WARNING, { setting: "ALLOW_TEST_AUTH" });
     this.elysia.listen({ port, hostname }, (server) => {
       this.resolvedPort = requirePort(server);
-      this.logger.info(`auth-api listening on ${server.hostname}:${this.resolvedPort}`);
+      this.logger.info("auth-api listening", {
+        host: server.hostname,
+        port: this.resolvedPort,
+      });
     });
   }
 

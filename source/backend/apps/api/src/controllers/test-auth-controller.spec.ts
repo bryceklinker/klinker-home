@@ -99,7 +99,11 @@ describe("POST /auth/test-sign-in (real server, real HTTP)", () => {
       entry.message.startsWith("test-sign-in"),
     );
     expect(issuedEntries).toEqual([
-      { level: "info", message: "test-sign-in issued sub=test-sub-1", properties: {} },
+      {
+        level: "info",
+        message: "test-sign-in issued",
+        properties: { sub: "test-sub-1" },
+      },
     ]);
     const allLogs = JSON.stringify(handle.logger.entries);
     expect(allLogs).not.toContain(TEST_AUTH_SECRET);

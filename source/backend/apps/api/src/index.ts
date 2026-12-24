@@ -1,7 +1,12 @@
-import { createConsoleLogger, createSignInDependencies } from "@family-sync/core";
+import {
+  configureConsoleLogging,
+  createConsoleLogger,
+  createSignInDependencies,
+} from "@family-sync/core";
 import { loadAppSettings } from "./config";
 import { Server } from "./server";
 
+configureConsoleLogging();
 const settings = loadAppSettings();
 const deps = createSignInDependencies({
   appleAudience: settings.APPLE_AUDIENCE,

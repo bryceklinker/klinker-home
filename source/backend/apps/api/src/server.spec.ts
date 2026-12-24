@@ -38,8 +38,8 @@ describe("Server", () => {
     expect(logger.entries).toEqual([
       {
         level: "info",
-        message: expect.stringMatching(/^auth-api listening on 127\.0\.0\.1:\d+$/),
-        properties: {},
+        message: "auth-api listening",
+        properties: { host: "127.0.0.1", port: expect.any(Number) },
       },
     ]);
   });
@@ -64,7 +64,7 @@ describe("Server", () => {
 
   describe("test auth startup warning", () => {
     const TEST_AUTH_WARNING =
-      "WARNING: ALLOW_TEST_AUTH is enabled — /auth/test-sign-in is live. Never enable this outside dev.";
+      "test auth is enabled: /auth/test-sign-in is live, never enable this outside dev";
     let handle: TestServerHandle;
 
     afterEach(async () => {
@@ -77,7 +77,7 @@ describe("Server", () => {
       expect(handle.logger.entries).toContainEqual({
         level: "warn",
         message: TEST_AUTH_WARNING,
-        properties: {},
+        properties: { setting: "ALLOW_TEST_AUTH" },
       });
     });
 

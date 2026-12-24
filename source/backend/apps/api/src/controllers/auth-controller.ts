@@ -16,6 +16,5 @@ async function handleSignIn(
 ): Promise<Response> {
   const parsed = parseWithSchema(SignInRequestSchema, await readJsonBody(request));
   if (!parsed.ok) return rejectResponse();
-  const input = parsed.value;
-  return signInResultResponse(await signIn(deps, input));
+  return signInResultResponse(await signIn(deps, parsed.value));
 }

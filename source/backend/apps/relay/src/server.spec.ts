@@ -37,8 +37,8 @@ describe("Server", () => {
     expect(logger.entries).toEqual([
       {
         level: "info",
-        message: expect.stringMatching(/^relay listening on :\d+$/),
-        properties: {},
+        message: "relay listening",
+        properties: { port: expect.any(Number) },
       },
     ]);
   });

@@ -26,13 +26,13 @@ export async function testSignIn(
   return issueRelayToken(deps, input.sub, cappedTtlSeconds(deps, input.ttlSeconds));
 }
 
-// Why: ttlSeconds exists only to shorten expiry for tests; capping (not rejecting)
+// ttlSeconds exists only to shorten expiry for tests; capping (not rejecting)
 // keeps the test secret from minting a token that outlives a normal sign-in.
 function cappedTtlSeconds(deps: TestAuthSignInDependencies, ttlSeconds?: number): number {
   return Math.min(ttlSeconds ?? deps.tokenTtlSeconds, deps.tokenTtlSeconds);
 }
 
-// Why: hashing first gives timingSafeEqual equal-length inputs, so neither the
+// Hashing first gives timingSafeEqual equal-length inputs, so neither the
 // comparison time nor a length mismatch leaks anything about the secret.
 function isSameSecret(candidate: string, expected: string): boolean {
   return timingSafeEqual(sha256(candidate), sha256(expected));

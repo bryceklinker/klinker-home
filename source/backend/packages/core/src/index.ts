@@ -23,4 +23,4 @@ export { WebPubSubRoomAdapter } from "./adapters/web-pub-sub-room-adapter";
 export { createRelayDependencies } from "./useCases/create-relay-dependencies";
 export type { RelayConfig } from "./useCases/create-relay-dependencies";
 export type { Logger, LogLevel, LogProperties } from "./ports/logger";
-export { createConsoleLogger } from "./adapters/console-logger";
+export { configureConsoleLogging, createConsoleLogger } from "./adapters/console-logger";

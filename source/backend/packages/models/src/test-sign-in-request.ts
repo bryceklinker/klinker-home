@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Why: `sub` is written into a log line, so a line break or control character could forge or hide one.
+// `sub` is written into a log line, so a line break or control character could forge or hide one.
 const LOG_SAFE = /^[^\p{Cc}\p{Zl}\p{Zp}]+$/u;
 
 export const TestSignInRequestSchema = z.object({
