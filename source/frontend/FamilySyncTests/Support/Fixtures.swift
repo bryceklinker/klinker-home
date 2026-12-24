@@ -79,3 +79,23 @@ func storeHolding(_ record: any PersistentModel) throws -> SwiftDataTodoStore {
     try container.mainContext.save()
     return SwiftDataTodoStore(container: container)
 }
+
+@MainActor
+final class PendingVerifier {
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+    private var isApproved = false
+
+    func verify() async -> Bool {
+        guard !isApproved else { return true }
+        return await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func approve(afterPending count: Int) async {
+        while waiters.count < count {
+            await Task.yield()
+        }
+        isApproved = true
+        waiters.forEach { $0.resume(returning: true) }
+        waiters = []
+    }
+}

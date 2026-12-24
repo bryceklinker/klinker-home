@@ -58,7 +58,7 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     let clock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800))
     let list = try await listAfterAddingWeekly(context: makeContext(clock: clock))
     let first = try #require(list.visible.first)
-    await list.toggleCompleted(first.id)
+    await list.setCompleted(first.id, to: true)
     clock.advance(days: 7)
     list.refresh()
     let next = try #require(list.visible.first)
@@ -70,7 +70,7 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
 @MainActor
 @Test func givenCompletedInstance_whenRefreshInSamePeriod_thenStaysCompleted() async throws {
     let list = try await listAfterAddingWeekly(context: makeContext())
-    try await list.toggleCompleted(#require(list.visible.first).id)
+    try await list.setCompleted(#require(list.visible.first).id, to: true)
     list.refresh()
     #expect(list.visible.map(\.isCompleted) == [true])
 }
@@ -88,7 +88,7 @@ private func listAfterAddingWeekly(starting start: CalendarDay = today, context:
     let context = try makeContext()
     let list = TodoListModel(context: context)
     _ = await list.addOneOff(title: "Dry cleaning")
-    try await list.toggleCompleted(#require(list.visible.first).id)
+    try await list.setCompleted(#require(list.visible.first).id, to: true)
     let stored = try #require(try context.store.items().first)
     #expect(stored.isCompleted)
     #expect(stored.updatedByPeerId == context.peerId)
@@ -159,7 +159,7 @@ func givenCompletedWeeklyInstance_whenSignificantTimeChangePostedAWeekLater_then
     let list = TodoListModel(context: context, timeChanges: timeChanges)
     _ = await RecurringTemplatesModel(context: context).addRecurring(title: "Trash", rule: .weekly, start: today)
     list.refresh()
-    try await list.toggleCompleted(#require(list.visible.first).id)
+    try await list.setCompleted(#require(list.visible.first).id, to: true)
     clock.advance(days: 7)
     timeChanges.post(name: UIApplication.significantTimeChangeNotification, object: nil)
     #expect(list.visible.map(\.isCompleted) == [false])

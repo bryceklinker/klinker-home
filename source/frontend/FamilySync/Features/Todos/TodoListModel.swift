@@ -29,8 +29,8 @@ final class TodoListModel {
         }
     }
 
-    func toggleCompleted(_ id: UUID) async {
-        await edit(id) { $0.isCompleted.toggle() }
+    func setCompleted(_ id: UUID, to isCompleted: Bool) async {
+        await edit(id) { $0.isCompleted = isCompleted }
     }
 
     @discardableResult

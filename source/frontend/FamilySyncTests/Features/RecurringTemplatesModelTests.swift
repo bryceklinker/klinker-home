@@ -145,7 +145,7 @@ private struct WeeklyPlants {
     #expect(plants.templates.templates.isEmpty)
     #expect(plants.templates.template(id: plants.templateID) == nil)
     plants.list.refresh()
-    await plants.list.toggleCompleted(plants.instance.id)
+    await plants.list.setCompleted(plants.instance.id, to: true)
     #expect(plants.list.visible.map(\.id) == [plants.instance.id])
     #expect(plants.list.visible.map(\.isCompleted) == [true])
 }

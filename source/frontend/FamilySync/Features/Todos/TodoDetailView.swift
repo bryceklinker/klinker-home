@@ -63,12 +63,12 @@ struct TodoDetailView: View {
     }
 
     private func doneToggle(_ item: TodoItem) -> some View {
-        Toggle("Done", isOn: Binding(get: { item.isCompleted }, set: { _ in toggleCompleted() }))
+        Toggle("Done", isOn: Binding(get: { item.isCompleted }, set: setCompleted))
             .accessibilityIdentifier("doneToggle")
     }
 
-    private func toggleCompleted() {
-        Task { await list.toggleCompleted(itemID) }
+    private func setCompleted(_ isCompleted: Bool) {
+        Task { await list.setCompleted(itemID, to: isCompleted) }
     }
 
     private func periodText(_ item: TodoItem) -> String {
