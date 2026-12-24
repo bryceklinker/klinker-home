@@ -51,11 +51,20 @@ of Apple's real servers.
 - **One additional endpoint on the auth API** (`backend-relay-design.md`),
   shipped in the **same container image** as production (no separate
   build/artifact — "build once, promote the same artifact" still holds).
-  It is reachable only when an `ALLOW_TEST_AUTH` environment variable is
-  set; absent that variable, the route doesn't respond. It accepts a
-  pre-shared test secret plus a target test-identity id, skips Apple
-  verification entirely, and issues a normal relay token for that test
-  identity.
+  It is reachable only when `ALLOW_TEST_AUTH=true`; absent that, the route
+  isn't mounted and answers 404. It accepts `{ secret, sub, email,
+  ttlSeconds? }` (the pre-shared test secret plus a test identity), skips
+  Apple verification entirely, and issues a normal relay token for that
+  identity. The full contract is in auth-design.md's "Backend
+  `/auth/test-sign-in`".
+- **It still applies the allowlist.** Only Apple verification is skipped:
+  an `email` not on the allowlist gets the same empty-body 403 as
+  `/auth/sign-in`, which is how the rejected-person journey is proven end
+  to end rather than only in unit tests. A wrong secret is also a 403.
+- **`ttlSeconds` exists to exercise expiry.** It lets a journey get a
+  token that expires within seconds, so the verify-screen and
+  re-verify-before-a-change journeys run without waiting an hour. It is
+  honoured only on this path.
 - **`ALLOW_TEST_AUTH` is set only on the `dev` Pulumi stack, never
   `prod`.** Recommend this be a **hard guard in the Pulumi program
   itself** — code that refuses to wire that environment variable into any
@@ -66,16 +75,22 @@ of Apple's real servers.
   "only approved people ever get in" is to this app's entire point
   (`auth-design.md`), a cheap, codified guard is worth having. Treat a
   misconfigured `ALLOW_TEST_AUTH` as the single worst possible bug this
-  project could ship, and design the guard accordingly.
+  project could ship, and design the guard accordingly. This guard belongs to
+  #10, where the stacks are defined; the local API that `verify.sh` starts
+  sets `ALLOW_TEST_AUTH` for its own process only.
 - **One narrowly-scoped addition to the iOS app**, compiled in only under
-  a dedicated build configuration used for UI testing (e.g.
-  `#if UITEST_BUILD`) — an alternate login path that calls the test-auth
-  endpoint instead of `ASAuthorizationController`. This is the one piece
-  of the app that genuinely isn't byte-for-byte the Release build; the
-  Release/App Store configuration never compiles this path in at all.
-- **The test secret** is stored in Key Vault (dev stack only) and rotated
-  like any other credential — never hardcoded in the app or the test
-  suite's source.
+  a dedicated build configuration used for UI testing: the `UITest`
+  configuration (Debug-based, in `source/frontend/project.yml`), which
+  sets the compilation condition `UITEST_BUILD`. Under `#if UITEST_BUILD`,
+  `TestAuthenticator` is an alternate login path that calls the test-auth
+  endpoint instead of `ASAuthorizationController`. The acceptance and
+  screenshot schemes test with `UITest`. This is the one piece of the app
+  that genuinely isn't byte-for-byte the Release build; the Release/App
+  Store configuration never compiles this path in at all.
+- **The test secret** is never hardcoded in the app or the test suite's
+  source. Against the local API (see "Environment" below) it is random per
+  run; once the `dev` stack exists it is stored in Key Vault (dev stack
+  only) and rotated like any other credential.
 
 ## Test identities, and why there's nothing to clean up server-side
 Each CI run derives its own test identity (e.g. a run-id-based test `sub`
@@ -97,8 +112,29 @@ per test instead of per run: each XCUITest launches the app with
 Mac awake: a host that sleeps mid-run produces "Timed out while
 synthesizing event" failures that are not app defects.
 
-## Environment: the persistent `dev` stack
-Acceptance tests run against the `dev` Pulumi stack already planned
+## Environment: a local API now, the persistent `dev` stack later
+**Until the `dev` stack exists (#10/#12), acceptance runs against a local
+Bun API** that `scripts/verify.sh acceptance` starts and stops itself.
+Running the real API locally keeps the "real thing, not a code-level
+double" rule while nothing is deployed (decided in issue #20,
+`2026-12-23-ios-sign-in-design.md`). The script:
+- checks `bun` is available, then starts the API from `source/backend`
+  with `ALLOW_TEST_AUTH=true`, a per-run random `TEST_AUTH_SECRET` and
+  `RELAY_TOKEN_SIGNING_KEY`, `FAMILY_ID=acceptance-<run>`,
+  `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`, and a free `PORT`;
+- waits for the port to accept connections, then passes the base URL and
+  the secret to the tests as `TEST_RUNNER_FAMILYSYNC_*` environment
+  variables (`xcodebuild` hands them to the test runner with the prefix
+  stripped);
+- stops the API on every exit path, and keeps the backend log in
+  `artifacts/acceptance/` when the run fails.
+
+If `bun` is missing locally, the stage skips with a loud notice, per
+`implementation-guidance.md`'s graceful-degradation rule; CI, which always
+has both toolchains, is the run that counts.
+
+Once `dev` is deployed, acceptance swaps to it. Acceptance tests then run
+against the `dev` Pulumi stack already planned
 (`infrastructure-design.md`'s "Environments" section) rather than standing
 up and tearing down fresh infrastructure per run — cheaper and faster,
 consistent with the always-free-tier/low-ops bias already established, and
@@ -110,6 +146,8 @@ Per-run, centralized in the test harness/fixture (never per-test opt-in):
 - **Application logs** from the auth API and whatever the relay exposes
   (Azure Web PubSub's own diagnostic logs — see `observability-design.md`)
   at debug-equivalent verbosity for the run.
+  Against the local API, that's the API's own output, saved as
+  `artifacts/acceptance/backend-<stamp>.log` and kept when the run fails.
 - **The UI record** for Layer 2: Xcode's test result bundle attachments —
   screenshot on failure, and a session recording if the harness supports
   it — turned on for the run, not behind a retry flag.

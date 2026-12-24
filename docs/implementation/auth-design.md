@@ -17,10 +17,58 @@ Anyone else gets nothing — no partial response, no error that reveals why.
 4. On success, backend returns a short-lived **relay token** (see below).
    Client stores it in Keychain and uses it to open the sync WebSocket
    (sync-protocol-design.md).
-5. Before the relay token expires, the client silently re-runs Sign in with
-   Apple (`ASAuthorizationAppleIDProvider.getCredentialState` /
-   `performRequests` with `.existingAccount`) to refresh without prompting
-   the user again, as long as the Apple credential is still valid.
+5. **There is no silent refresh.** An expired relay token is renewed only
+   by re-running the Sign in with Apple sheet (Face ID / passcode) and then
+   POSTing the new `identityToken` to `/auth/sign-in` again, which
+   re-checks the allowlist. Apple can't mint a new identity token without
+   showing its sheet (`getCredentialState` reports whether the Apple ID is
+   still authorized, but returns no token), and the family wants the person
+   re-verified, and the allowlist re-checked, before data is shown or
+   changed. See "Session expiry and re-verification" below for when the
+   client asks.
+
+## Session expiry and re-verification (iOS)
+Decided in issue #20 (`2026-12-23-ios-sign-in-design.md`). The todo list is
+local-first and the relay token is only needed for sync, but an expired
+token still gates the person, not just the network:
+- **Opening the app is gated.** On launch, or on returning to the
+  foreground, a stored session whose token has expired shows a verify
+  screen instead of the list. The Apple sheet, then `/auth/sign-in`, shows
+  the list on success.
+- **Every user change is gated.** With an expired token, any change (add,
+  complete, edit, delete, reorder, any recurring-template change) runs the
+  Apple sheet + `/auth/sign-in` first; on success the change is applied
+  without the person redoing it. Cancel or a network failure leaves the
+  change unapplied and the list in place.
+- **A list already on screen is never taken away.** If the token expires
+  while the list is open, nothing interrupts the person. Taking the list
+  away mid-read is jarring, and viewing already-loaded local data is
+  harmless; changing it isn't.
+- **403 on re-verification is a forced sign-out.** The person was removed
+  from the allowlist: the client clears the Keychain session and shows the
+  sign-in screen. The local data wipe arrives with logout (#21); until
+  then that data stays on disk, hidden behind sign-in.
+- **A network failure keeps the person gated, with a retry.** On the
+  verify screen it stays there with a retry and never shows the list; for
+  a gated change, the existing error alert shows the network message. The
+  network message is distinct from the rejection message, because
+  "couldn't reach the server" reveals nothing about the allowlist, while
+  the 403 path stays uninformative.
+
+**`fullName` capture.** On the first authorization, Apple hands the client
+`fullName` once per Apple ID + app. The client saves it in the Keychain
+session record against the `sub`, and a later sign-in without `fullName`
+does not overwrite it. It stays there until the profile cache (#15) takes
+it over (see "Member profile resolution" below). Dropping it before #15
+lands would lose it forever.
+
+**Considered and rejected:**
+- *A backend refresh token (`/auth/refresh`).* It would allow truly silent
+  renewal, but the family wants a person present (Face ID) before data is
+  shown or changed. It would also mean more backend code and a
+  longer-lived credential.
+- *`LocalAuthentication`-only re-verify.* It checks only the device owner,
+  not the Apple ID, and doesn't re-check the allowlist.
 
 ## Backend `/auth/sign-in` (stateless HTTPS endpoint)
 1. Fetch Apple's public signing keys from
@@ -45,6 +93,30 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    email is used **only** as the allowlist gate at sign-in; `sub` remains
    the long-term internal identity for the rest of the system, exactly as
    before. Return `{ relayToken, expiresAt }` to the client.
+
+## Backend `/auth/test-sign-in` (dev-only, for acceptance tests)
+Apple's sheet can't be automated, so the UI acceptance suite signs in
+through this endpoint instead (see acceptance-testing-design.md for why
+this exception is accepted and how it's scoped).
+- **Exists only when `ALLOW_TEST_AUTH=true`.** Otherwise the route isn't
+  mounted and the request gets a 404, like any unknown path.
+  `TEST_AUTH_SECRET` is required at startup when test auth is enabled.
+- **Request:** `POST /auth/test-sign-in` with
+  `{ secret, sub, email, ttlSeconds? }`. The secret is compared in
+  constant time.
+- **Skips Apple verification, but still applies the allowlist.** The
+  normalized `email` is checked against the same allowlist as
+  `/auth/sign-in`, which is how the rejected-person journey is proven end
+  to end.
+- **Issues a normal relay token**, through the same issuance as
+  `/auth/sign-in`, and returns the same `{ relayToken, expiresAt }`.
+  `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is
+  honoured only on this path.
+- **Rejection:** a wrong secret or an email not on the allowlist gets a
+  403 with an empty body, the same as `/auth/sign-in`.
+
+The hard guard that only the `dev` Pulumi stack may set `ALLOW_TEST_AUTH`
+belongs to the infrastructure work (#10), where the stacks are defined.
 
 ## Allowlist: just a set of emails
 The allowlist is deliberately minimal: **a flat set of allowed email
@@ -96,7 +168,9 @@ fully in keeping with "the cloud never holds family content":
 - On a user's first-ever Sign in with Apple on their device, the client
   captures `ASAuthorizationAppleIDCredential.fullName` (only given this
   once, ever, per Apple ID + app) and persists it **locally** alongside
-  their own `sub`. If this device is a *returning* sign-in after a
+  their own `sub` (in the Keychain session record until the profile cache,
+  #15, takes it over — see "Session expiry and re-verification" above).
+  If this device is a *returning* sign-in after a
   logout (so Apple won't supply `fullName` again), the name is instead
   recovered from a peer — see sync-protocol-design.md's "Recovering your
   own profile after a re-login."
@@ -128,7 +202,7 @@ is an acceptable tradeoff for staying stateless.
 
 ## Logout
 Logging out is purely client-side (see ios-app-design.md "Keychain / logout
-wipe"): drop the local Apple credential state, delete the Keychain-stored
-relay token, wipe local data, close the WebSocket. No server-side signout
+wipe"): drop the local Apple credential state, delete the Keychain session
+record (relay token, expiry, `sub`, captured name), wipe local data, close the WebSocket. No server-side signout
 call is needed since the backend holds no session state beyond the
 short-lived relay token itself.

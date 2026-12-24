@@ -15,7 +15,10 @@ machines/environments as needed. This doc is the handoff checklist.
 - **Backend/infra**: a Pulumi CLI install and an Azure subscription (an
   Azure free account is sufficient to start — see
   infrastructure-design.md's Always-free-tier policy), plus the Azure CLI
-  (`az login`) for the one-time state-storage bootstrap. Note this piece
+  (`az login`) for the one-time state-storage bootstrap.
+- **Bun** on the Mac that runs `scripts/verify.sh acceptance`: the
+  acceptance suite runs against a locally started auth API until the
+  `dev` stack exists (acceptance-testing-design.md). Note this piece
   has **no macOS dependency** — Pulumi, the Azure CLI, and the auth
   API/relay code can all be built and deployed from any machine (including
   this one), unlike the iOS app.
@@ -86,7 +89,7 @@ scripts/verify.sh format-check # just the formatter check, both stacks
 scripts/verify.sh lint         # just lint, both stacks
 scripts/verify.sh build        # just build, both stacks
 scripts/verify.sh test         # just the unit suite, both stacks
-scripts/verify.sh acceptance   # the slow outer-loop suite only (never part of the no-argument run)
+scripts/verify.sh acceptance   # the slow outer-loop suite only, against a local API it starts (never part of the no-argument run)
 scripts/verify.sh screenshots  # App Store screenshots into artifacts/screenshots/ (never part of the no-argument run)
 scripts/verify.sh archive      # unsigned Release archive for generic/platform=iOS (never part of the no-argument run)
 ```
@@ -114,6 +117,14 @@ What each stage does, per stack:
   own `DerivedData/<scheme>`. A failed run keeps its result bundle (and,
   for acceptance, a simulator log slice) as
   `artifacts/<suite>/failed-<UTC stamp>.*`, latest three kept.
+- **`acceptance` also needs Bun.** Until the `dev` stack exists (#10/#12),
+  the stage starts the real Bun auth API from `source/backend` with test
+  auth enabled and per-run secrets, points the UI tests at it, stops it on
+  every exit path, and keeps its log as
+  `artifacts/acceptance/backend-<stamp>.log` when the run fails — see
+  acceptance-testing-design.md's "Environment". If `bun` isn't installed,
+  the acceptance stage is skipped with a loud notice under the
+  graceful-degradation rule below, even when Xcode is present.
 - **Backend + Pulumi** (TypeScript/Bun, runs on any OS with Bun installed —
   including this orchestration environment, unlike the iOS side):
   `bun x prettier --check .`, `bun x eslint .`, `bun build ...`, `bun test`.
