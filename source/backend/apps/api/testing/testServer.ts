@@ -20,7 +20,7 @@ export async function startTestServer(
   const deps = await createSignInFixtureDependencies(overrides);
   const logLines: string[] = [];
   const server = new Server(deps, testAuth, (line) => logLines.push(line));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
 
   return {
     deps,

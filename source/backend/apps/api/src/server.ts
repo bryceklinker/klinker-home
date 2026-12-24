@@ -42,7 +42,7 @@ export class Server {
     this.isTestAuthEnabled = testAuth.isEnabled;
   }
 
-  listen(port: number, hostname = "0.0.0.0"): void {
+  listen(port: number, hostname: string): void {
     if (this.isTestAuthEnabled) this.log(TEST_AUTH_WARNING);
     this.elysia.listen({ port, hostname }, (server) => {
       this.resolvedPort = requirePort(server);
