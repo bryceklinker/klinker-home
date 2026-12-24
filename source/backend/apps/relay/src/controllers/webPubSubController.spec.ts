@@ -15,11 +15,6 @@ class ThrowingRelayRoomPort extends InMemoryRelayRoomPort {
 
 const WEBHOOK_PATH = "/webhooks/web-pubsub";
 
-// The "ce-" prefix is the CloudEvents HTTP binary-mode binding (CNCF spec,
-// https://cloudevents.io/) -- the wire format Azure Web PubSub's
-// event-handler webhook uses to deliver connect/message/disconnect
-// notifications. ce-type, ce-hub, and ce-connectionid are real header names
-// from that spec/Azure's extension to it, not placeholders invented here.
 function cloudEventHeaders(
   type: string,
   connectionId: string,
