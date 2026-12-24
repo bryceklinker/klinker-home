@@ -27,7 +27,7 @@ private final class GatedList {
         case .delete: return await list.delete(item.id)
         case .rename: return await list.rename(item.id, to: "Laundry")
         case .toggle:
-            await list.toggleCompleted(item.id)
+            await list.setCompleted(item.id, to: true)
             return nil
         }
     }
@@ -61,4 +61,27 @@ func givenVerified_whenListChangeAttempted_thenAppliedAfterOneVerification(chang
     gated.list.refresh()
     #expect(gated.list.visible.map(\.title).sorted() == ["Dry cleaning", "Water plants"])
     #expect(gated.verifier.callCount == 0)
+}
+
+@MainActor
+@Test func givenPendingVerification_whenCompletedTwiceAtOnce_thenItemStaysCompleted() async throws {
+    let verifier = PendingVerifier()
+    let item = TodoItem.newOneOff(title: "Dry cleaning", stamp: stamp)
+    let store = try SwiftDataTodoStore.inMemory()
+    try store.upsert(item)
+    let list = try TodoListModel(context: makeContext(store: store) { await verifier.verify() })
+    let first = Task { await list.setCompleted(item.id, to: true) }
+    let second = Task { await list.setCompleted(item.id, to: true) }
+    await verifier.approve(afterPending: 2)
+    await first.value
+    await second.value
+    #expect(try store.items().map(\.isCompleted) == [true])
+}
+
+@MainActor
+@Test func givenCompletedItem_whenSetNotCompleted_thenStoredNotCompleted() async throws {
+    let gated = try GatedList()
+    await gated.list.setCompleted(gated.item.id, to: true)
+    await gated.list.setCompleted(gated.item.id, to: false)
+    #expect(try gated.store.items().map(\.isCompleted) == [false])
 }

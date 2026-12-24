@@ -9,6 +9,7 @@ struct AddTodoView: View {
     @State private var unit = RecurrenceUnit.week
     @State private var interval = 1
     @State private var start = Date()
+    @State private var submission = Submission()
 
     init(startsRepeating: Bool = false) {
         _repeats = State(initialValue: startsRepeating)
@@ -52,7 +53,7 @@ struct AddTodoView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Add", action: add)
-                .disabled(normalizedTitle(title) == nil)
+                .disabled(normalizedTitle(title) == nil || submission.isInFlight)
                 .accessibilityIdentifier("addButton")
         }
     }
@@ -62,7 +63,7 @@ struct AddTodoView: View {
     }
 
     private func add() {
-        Task { if await isAdded() { dismiss() } }
+        Task { if await submission.run(isAdded) { dismiss() } }
     }
 
     private func isAdded() async -> Bool {

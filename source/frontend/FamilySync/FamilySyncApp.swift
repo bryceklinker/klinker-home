@@ -4,7 +4,7 @@ import SwiftUI
 struct FamilySyncApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var launch = openModels()
-    @State private var hasBeenInBackground = false
+    @State private var privacy = PrivacyCover.lifted
 
     var body: some Scene {
         WindowGroup {
@@ -19,21 +19,28 @@ struct FamilySyncApp: App {
 
     private func running(_ models: AppModels) -> some View {
         AuthGateView()
+            .overlay { if privacy.isCovered { PrivacyCoverView() } }
             .environment(models.auth)
             .environment(models.list)
             .environment(models.templates)
             .onChange(of: scenePhase, initial: true) { sceneMoved(to: scenePhase, models) }
     }
 
-    /// Why: only a return from the background re-gates. The Apple sheet and Face ID make the app
-    /// merely inactive, and cancelling them must leave an open list up (9c). The check waits for
-    /// .active so the gate appears once the app is on screen and its button can take a tap.
+    /// Why: the check waits for .active so the gate appears once the app is on screen and its button can
+    /// take a tap, and it runs before the cover lifts so an expired session never shows the list.
     private func sceneMoved(to phase: ScenePhase, _ models: AppModels) {
-        if phase == .background { hasBeenInBackground = true }
-        guard phase == .active else { return }
-        models.list.refresh()
-        if hasBeenInBackground { models.auth.checkSession() }
-        hasBeenInBackground = false
+        let next = privacy.moved(to: phase)
+        if phase == .active { models.list.refresh() }
+        if next.shouldCheckSession { models.auth.checkSession() }
+        privacy = next
+    }
+}
+
+private struct PrivacyCoverView: View {
+    var body: some View {
+        Color(.systemBackground)
+            .ignoresSafeArea()
+            .accessibilityIdentifier("privacyCover")
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 struct TodoDetailView: View {
     @Environment(TodoListModel.self) private var list
     @Environment(RecurringTemplatesModel.self) private var templates
+    @Environment(AuthModel.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     let itemID: UUID
@@ -63,12 +64,12 @@ struct TodoDetailView: View {
     }
 
     private func doneToggle(_ item: TodoItem) -> some View {
-        Toggle("Done", isOn: Binding(get: { item.isCompleted }, set: { _ in toggleCompleted() }))
+        Toggle("Done", isOn: Binding(get: { item.isCompleted }, set: setCompleted))
             .accessibilityIdentifier("doneToggle")
     }
 
-    private func toggleCompleted() {
-        Task { await list.toggleCompleted(itemID) }
+    private func setCompleted(_ isCompleted: Bool) {
+        Task { await list.setCompleted(itemID, to: isCompleted) }
     }
 
     private func periodText(_ item: TodoItem) -> String {
@@ -85,7 +86,7 @@ struct TodoDetailView: View {
     }
 
     private func commitTitle() {
-        guard let item, item.title != title else { return }
+        guard let item, shouldCommitTitle(title, over: item.title, auth: auth.state) else { return }
         Task { if await !list.rename(itemID, to: title) { title = item.title } }
     }
 
