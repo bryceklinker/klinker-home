@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { StaticAllowlistSource } from "./staticAllowlistSource";
+import { StaticAllowlistSource } from "./static-allowlist-source";
 
 describe("StaticAllowlistSource", () => {
   it("allows an email present (case-insensitively) in the configured list", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { HttpResponse, http, server } from "@family-sync/testing-http";
-import { AppleJwksHttpClient, parseMaxAge } from "./appleJwksHttpClient";
+import { AppleJwksHttpClient, parseMaxAge } from "./apple-jwks-http-client";
 
 const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 const SAMPLE_JWKS = { keys: [{ kid: "k1", kty: "RSA", alg: "RS256", use: "sig" }] };

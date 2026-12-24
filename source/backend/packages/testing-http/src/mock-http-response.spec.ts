@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mockHttpResponse } from "./mockHttpResponse";
+import { mockHttpResponse } from "./mock-http-response";
 
 const URL = "https://example.test/resource";
 

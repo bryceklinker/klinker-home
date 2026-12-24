@@ -1,9 +1,9 @@
-import { verifyAppleIdentityToken } from "../domain/appleIdentityToken";
+import { verifyAppleIdentityToken } from "../domain/apple-identity-token";
 import { normalizeEmail } from "../domain/email";
-import { buildRelayTokenClaims, signRelayToken } from "../domain/relayToken";
-import type { AllowlistSource } from "../ports/AllowlistSource";
-import type { AppleJwksClient } from "../ports/AppleJwksClient";
-import type { SigningKeyProvider } from "../ports/SigningKeyProvider";
+import { buildRelayTokenClaims, signRelayToken } from "../domain/relay-token";
+import type { AllowlistSource } from "../ports/allowlist-source";
+import type { AppleJwksClient } from "../ports/apple-jwks-client";
+import type { SigningKeyProvider } from "../ports/signing-key-provider";
 
 export type SignInDependencies = {
   jwksClient: AppleJwksClient;

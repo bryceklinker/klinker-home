@@ -1,6 +1,6 @@
 import { isEmailAllowed, parseAllowlist } from "../domain/allowlist";
 import { normalizeEmail } from "../domain/email";
-import type { AllowlistSource } from "../ports/AllowlistSource";
+import type { AllowlistSource } from "../ports/allowlist-source";
 
 export class StaticAllowlistSource implements AllowlistSource {
   private readonly allowlist: ReadonlySet<string>;

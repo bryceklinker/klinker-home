@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { createSignInDependencies } from "./createSignInDependencies";
-import { AppleJwksHttpClient } from "../adapters/appleJwksHttpClient";
-import { StaticAllowlistSource } from "../adapters/staticAllowlistSource";
-import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
+import { createSignInDependencies } from "./create-sign-in-dependencies";
+import { AppleJwksHttpClient } from "../adapters/apple-jwks-http-client";
+import { StaticAllowlistSource } from "../adapters/static-allowlist-source";
+import { StaticSigningKeyProvider } from "../adapters/static-signing-key-provider";
 
 describe("createSignInDependencies", () => {
   it("wires the real adapters and config from already-validated settings", () => {

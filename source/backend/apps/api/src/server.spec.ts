@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { createTestSignInDependencies } from "../testing/testSignInDependencies";
+import { createTestSignInDependencies } from "../testing/test-sign-in-dependencies";
 import { Server } from "./server";
 
 describe("Server", () => {
