@@ -168,8 +168,10 @@ and separation-of-concerns rules above:
   and values around it.
 - **Test files are named `*.spec.ts`, not `*.test.ts`.** One suffix,
   consistently, so a reader (or a glob in CI/lint config) never has to
-  check which of two synonyms a given file picked — compound names follow
-  the same rule (`authController.http.spec.ts`).
+  check which of two synonyms a given file picked. Drop any qualifier
+  infix too — `authController.spec.ts`, not `authController.http.spec.ts`
+  — the qualifier isn't load-bearing for the glob or the reader and just
+  adds a word to parse.
 
 ## Enforcement
 These thresholds and rules are enforced by the linter as a required Lane 2
