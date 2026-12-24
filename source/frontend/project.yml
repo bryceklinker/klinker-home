@@ -1,5 +1,12 @@
 name: FamilySync
+# Why: UITest is Debug plus the UITEST_BUILD test-auth path, so only the UI suites build it
+# and Release never compiles it (acceptance-testing-design.md, "The test-auth bypass").
+configs:
+  Debug: debug
+  Release: release
+  UITest: debug
 options:
+  defaultConfig: Debug
   deploymentTarget:
     iOS: "26.0"
 targets:
@@ -19,6 +26,9 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+      configs:
+        UITest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG UITEST_BUILD
   FamilySyncTests:
     type: bundle.unit-test
     platform: iOS
@@ -72,10 +82,12 @@ schemes:
       targets:
         FamilySync: all
     test:
+      config: UITest
       targets: [FamilySyncAcceptanceTests]
   FamilySyncScreenshots:
     build:
       targets:
         FamilySync: all
     test:
+      config: UITest
       targets: [FamilySyncScreenshots]
