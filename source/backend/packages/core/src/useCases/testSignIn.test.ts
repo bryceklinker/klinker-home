@@ -65,7 +65,10 @@ describe("testSignIn", () => {
   });
 
   it("caps the token's expiry at the normal TTL when ttlSeconds exceeds it", async () => {
-    const result = await testSignIn(buildDeps(), buildInput({ ttlSeconds: 3_153_600_000 }));
+    const result = await testSignIn(
+      buildDeps(),
+      buildInput({ ttlSeconds: 3_153_600_000 }),
+    );
 
     if (!result.ok) throw new Error("expected ok result");
     expect(result.expiresAt).toBe("2026-01-01T01:00:00.000Z");

@@ -61,7 +61,10 @@ describe("Server", () => {
     }
 
     it("logs a one-line warning when started with test auth enabled", async () => {
-      const lines = await startCapturingLog({ isEnabled: true, secret: "test-auth-secret" });
+      const lines = await startCapturingLog({
+        isEnabled: true,
+        secret: "test-auth-secret",
+      });
 
       expect(lines).toContain(TEST_AUTH_WARNING);
     });
