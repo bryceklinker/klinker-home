@@ -26,8 +26,7 @@ struct FamilySyncApp: App {
             .onChange(of: scenePhase, initial: true) { sceneMoved(to: scenePhase, models) }
     }
 
-    /// Why: the check waits for .active so the gate appears once the app is on screen and its button can
-    /// take a tap, and it runs before the cover lifts so an expired session never shows the list.
+    /// The session check runs before the cover lifts so an expired session never shows the list.
     private func sceneMoved(to phase: ScenePhase, _ models: AppModels) {
         let next = privacy.moved(to: phase)
         if phase == .active { models.list.refresh() }

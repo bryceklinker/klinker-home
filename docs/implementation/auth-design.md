@@ -19,10 +19,10 @@ Anyone else gets nothing — no partial response, no error that reveals why.
    (sync-protocol-design.md).
 5. **There is no silent refresh.** An expired relay token is renewed only
    by re-running the Sign in with Apple sheet (Face ID / passcode) and then
-   POSTing the new `identityToken` to `/auth/sign-in` again, which
+   POSTing the new identity token to `/auth/sign-in` again, which
    re-checks the allowlist. Apple can't mint a new identity token without
-   showing its sheet (`getCredentialState` reports whether the Apple ID is
-   still authorized, but returns no token), and the family wants the person
+   showing its sheet (its credential-state check reports whether the Apple
+   ID is still authorized, but returns no token), and the family wants the person
    re-verified, and the allowlist re-checked, before data is shown or
    changed. See "Session expiry and re-verification" below for when the
    client asks.
@@ -67,7 +67,7 @@ lands would lose it forever.
   renewal, but the family wants a person present (Face ID) before data is
   shown or changed. It would also mean more backend code and a
   longer-lived credential.
-- *`LocalAuthentication`-only re-verify.* It checks only the device owner,
+- *Device-owner-only (Face ID) re-verify.* It checks only the device owner,
   not the Apple ID, and doesn't re-check the allowlist.
 
 ## Backend `/auth/sign-in` (stateless HTTPS endpoint)
@@ -113,10 +113,13 @@ this exception is accepted and how it's scoped).
   `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is
   honoured only on this path and can only shorten a token (it is clamped
   to the normal relay-token TTL).
-- **Loud when on:** the server logs a startup `WARNING: ALLOW_TEST_AUTH
-  is enabled` line, and one `test-sign-in issued sub=<sub>` line per
-  issued token (no secret, token or email). Acceptance tests count those
-  lines to prove re-verification happened.
+- **Loud when on:** the server logs a startup warning that test auth is
+  enabled, and one entry per issued token naming the subject (no secret,
+  token or email). Acceptance tests count those entries to prove
+  re-verification happened. Backend logging goes through an injected
+  structured logger (a port defined in core, with a console default;
+  richer output comes with #25), so tests capture these entries directly
+  instead of scraping process output.
 - **Rejection:** a wrong secret or an email not on the allowlist gets a
   403 with an empty body, the same as `/auth/sign-in`.
 

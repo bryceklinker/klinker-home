@@ -20,8 +20,7 @@ struct AppleAuthenticator: Authenticator {
         return await client.signIn(identityToken: token, sub: sub, displayName: displayName)
     }
 
-    /// Why: Apple sends the name only on the first authorization, so it's kept before the backend
-    /// answers. A Keychain refusal loses it, but must not block signing in; the session still carries it.
+    /// Apple sends the name only once; failing to keep it must not block signing in.
     private func capture(_ displayName: String?, for sub: String) {
         guard let displayName else { return }
         try? store.save(CapturedName(sub: sub, displayName: displayName))
@@ -55,7 +54,7 @@ private final class AppleIDAuthorization: NSObject {
             authorization.continuation = continuation
             controller.performRequests()
         }
-        // Why: the controller holds its delegate weakly, so both must outlive the request.
+        // The controller holds its delegate weakly, so both must outlive the request.
         withExtendedLifetime((authorization, controller)) {}
         return result
     }

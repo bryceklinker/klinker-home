@@ -22,5 +22,4 @@ the user-facing behavior this doc is satisfying.
 | `acceptance-testing-design.md` | End-to-end verification that the app and API work together: the multi-peer sync harness, the full UI suite, and the scoped dev-only test-auth bypass for automating Sign-in-with-Apple |
 | `observability-design.md` | OpenTelemetry instrumentation plan (signals, alerting, runtime levers, cost/retention) exported to Azure Monitor |
 | `backend-project-structure.md` | The backend's apps/packages (core/models/api) monorepo layout, the controller pattern for routes, and why |
-| `2026-12-23-ios-sign-in-design.md` | Issue #20 design note: agreed sign-in criteria, intake decisions (no silent refresh, expiry gating, local acceptance backend), the iOS `Auth/` module and backend `/auth/test-sign-in` shape, sign-in UI states |
-| `2026-12-23-ios-sign-in-plan.md` | Issue #20 increment plan for Sign in with Apple and the auth module |
+| `2026-12-23-ios-sign-in-design.md` | Issue #20 design note: agreed sign-in criteria, intake decisions (no silent refresh, expiry gating, local acceptance backend), the app's authenticator seam and the backend test sign-in endpoint, sign-in UI states |

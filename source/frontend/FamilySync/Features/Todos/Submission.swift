@@ -1,6 +1,5 @@
 import Observation
 
-/// Why: a submit now waits on verification, so a second tap would otherwise submit the same form twice.
 @MainActor
 @Observable
 final class Submission {

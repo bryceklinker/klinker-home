@@ -28,8 +28,7 @@ struct AuthAPIClient: Sendable {
     }
 }
 
-// Why: DEBUG rather than UITEST_BUILD so the unit tests (built Debug) can cover the request;
-// only the UITEST_BUILD TestAuthenticator calls it, and Release compiles none of it.
+// DEBUG rather than UITEST_BUILD so the Debug-built unit tests can cover it.
 #if DEBUG
     extension AuthAPIClient {
         func testSignIn(_ request: TestSignInRequest, displayName: String?) async -> AuthOutcome {
@@ -66,8 +65,7 @@ private struct RelayTokenResponse: Decodable {
     let expiresAt: String
 }
 
-// Why: the backend writes JS Date.toISOString() (fractional seconds), but a plain ISO date is
-// equally valid and Foundation's ISO 8601 parser accepts only one form per configuration.
+/// Foundation's ISO 8601 parser accepts one form per configuration, so both forms are tried.
 private func parsedISO8601(_ text: String) -> Date? {
     let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     return (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text))
