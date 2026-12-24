@@ -85,7 +85,7 @@ final class AuthModel {
         return persisted(session.inheritingName(from: store.load()).inheritingName(captured: store.capturedName()))
     }
 
-    // Why: a session the Keychain refused to hold isn't a sign-in; the person is told to retry.
+    /// A session the Keychain refused to hold isn't a sign-in.
     private func persisted(_ session: AuthSession) -> AuthOutcome {
         do {
             try store.save(session)
@@ -96,7 +96,7 @@ final class AuthModel {
     }
 
     private func signOutRejected() {
-        // Why: the person is removed from the family either way; a Keychain delete failure must not keep them in.
+        // A failed Keychain delete must not keep a removed person signed in.
         try? store.clear()
         state = .signedOut(message: AuthMessage.rejected)
     }

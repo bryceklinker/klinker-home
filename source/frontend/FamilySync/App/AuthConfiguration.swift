@@ -21,8 +21,7 @@ struct AuthConfiguration {
     }
 }
 
-// Why: DEBUG rather than UITEST_BUILD so the unit tests (built Debug) can cover the parsing;
-// only the UITEST_BUILD TestAuthenticator reads it, and Release compiles none of it.
+// DEBUG rather than UITEST_BUILD so the Debug-built unit tests can cover it.
 #if DEBUG
     struct TestIdentity {
         let request: TestSignInRequest

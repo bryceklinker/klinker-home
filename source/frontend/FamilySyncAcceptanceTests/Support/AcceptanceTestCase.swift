@@ -60,8 +60,7 @@ class AcceptanceTestCase: XCTestCase {
         try require("signInButton").tap()
     }
 
-    /// Why: a failed assertion inside the async `setUp` stalls the runner instead of ending the
-    /// test (seen with continueAfterFailure = false), so setup steps throw rather than assert.
+    /// Throws rather than asserts because a failed assertion in async `setUp` stalls the runner.
     @discardableResult
     func require(_ identifier: String) throws -> XCUIElement {
         let found = element(identifier)
@@ -76,8 +75,7 @@ class AcceptanceTestCase: XCTestCase {
         app.launch()
     }
 
-    /// Why: nothing on screen changes when a token expires (criterion 9a), so there is no
-    /// element to wait on; this is the one deliberate wait on wall-clock time.
+    /// Nothing on screen changes when a token expires, so this waits on wall-clock time.
     func waitUntilTokenExpires(ttlSeconds: Int) {
         let expiry = XCTestExpectation(description: "relay token expires")
         _ = XCTWaiter.wait(for: [expiry], timeout: TimeInterval(ttlSeconds + 2))
@@ -112,8 +110,6 @@ class AcceptanceTestCase: XCTestCase {
             .count { $0.hasSuffix(issued) }
     }
 
-    /// Why: a fresh store, Keychain service and `sub` per test keep data and sessions from
-    /// leaking between tests; a relaunch within one test keeps all three.
     private func isolate() throws {
         let runner = ProcessInfo.processInfo.environment
         for name in ["FAMILYSYNC_AUTH_BASE_URL", "FAMILYSYNC_TEST_AUTH_SECRET"] {

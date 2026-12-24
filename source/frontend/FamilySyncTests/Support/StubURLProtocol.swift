@@ -14,8 +14,7 @@ struct RecordedRequest: Sendable {
     let body: Data
 }
 
-// Why: Swift Testing runs tests in parallel and URLProtocol registration is class-wide, so each
-// stub owns a unique host and only ever sees its own requests.
+/// URLProtocol registration is class-wide and tests run in parallel, so each stub owns a unique host.
 struct HTTPStub {
     let baseURL: URL
     let session: URLSession
@@ -92,7 +91,7 @@ private func recorded(_ request: URLRequest) -> RecordedRequest {
     )
 }
 
-// Why: URLSession hands a protocol the body as a stream, never as httpBody.
+/// URLSession hands a protocol the body as a stream, never as httpBody.
 private func readAll(_ stream: InputStream) -> Data {
     stream.open()
     defer { stream.close() }

@@ -1,6 +1,4 @@
 name: FamilySync
-# Why: UITest is Debug plus the UITEST_BUILD test-auth path, so only the UI suites build it
-# and Release never compiles it (acceptance-testing-design.md, "The test-auth bypass").
 configs:
   Debug: debug
   Release: release
@@ -27,8 +25,6 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_ENTITLEMENTS: FamilySync/FamilySync.entitlements
-        # Why: generated keys merge into this file, which adds what INFOPLIST_KEY_ can't express:
-        # the custom auth URL key and (Debug/UITest only) the local-networking ATS exception.
         INFOPLIST_FILE: FamilySync/Info.plist
       configs:
         Debug:
@@ -39,8 +35,7 @@ targets:
           AUTH_BASE_URL: ""
           INFOPLIST_FILE: FamilySync/Info-LocalNetworking.plist
         Release:
-          # Why: no backend is deployed until #12; .invalid never resolves, so sign-in reports
-          # "couldn't reach Family Sync" instead of calling someone else's server.
+          # .invalid never resolves, so sign-in fails as unreachable instead of calling someone else's server.
           AUTH_BASE_URL: https://family-sync-backend-not-deployed-until-issue-12.invalid
   FamilySyncTests:
     type: bundle.unit-test
