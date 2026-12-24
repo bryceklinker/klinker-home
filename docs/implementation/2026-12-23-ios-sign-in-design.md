@@ -1,0 +1,143 @@
+# iOS Sign in with Apple + Auth Module — Design Note (issue #20)
+
+> **Related feature(s):** [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature)
+> **Durable docs updated by this work item:** `auth-design.md`, `ios-app-design.md`, `acceptance-testing-design.md`, `implementation-guidance.md`
+
+## Agreed acceptance criteria
+
+Gating and sign-in
+1. Given no stored session, when the app launches, then the sign-in screen is shown and no todo data is visible.
+2. Given my email is on the allowlist, when I sign in, then I see the shared todo list.
+3. Given my email is not on the allowlist, when I sign in, then I stay on sign-in with a generic message (no reason given) and see no family data.
+4. Given the server is unreachable or errors, when I sign in, then I see a "couldn't reach Family Sync, try again" message and stay on sign-in.
+5. Given I cancel the Apple sheet, then I stay on sign-in with no error shown.
+
+Session
+6. Given a successful sign-in, then the relay token, its expiry and `sub` are stored in the Keychain (not UserDefaults); given an unexpired session, a relaunch shows the list with no prompt.
+7. Given a first-ever authorization carrying `fullName`, then it is saved locally against the `sub`; a later sign-in without `fullName` does not overwrite it.
+
+Expiry and re-verification
+8. Given a stored session whose token has expired, when the app launches or returns to the foreground, then a verify screen shows instead of the list; the Apple sheet (Face ID / passcode) then `/auth/sign-in` (which re-checks the allowlist) shows the list on success.
+9. (a) Given the list is on screen, when the token expires, then the list stays visible and nothing interrupts the user. (b) Given the token has expired, when I attempt any change (add, complete, edit, delete, reorder, any recurring-template change), then the Apple sheet + `/auth/sign-in` runs first, and on success my change is applied without redoing it. (c) If I cancel or the network fails, the change is not applied, the list stays, and a network failure shows a retry message.
+10. Given re-verification returns 403, then the Keychain session is cleared and the sign-in screen shows.
+11. Given re-verification fails on the network, then (on the verify screen) it stays there with a retry; the list is never shown.
+
+Test path and environment
+12. The backend gains a test-auth endpoint, reachable only when `ALLOW_TEST_AUTH` is set: it takes `{secret, sub, email}`, skips Apple verification, still applies the allowlist, and issues a normal relay token. Unset → 404; wrong secret → 403.
+13. The app's test-auth login path is compiled in only under a UITEST build configuration; Release contains none of it.
+14. `scripts/verify.sh acceptance` starts the real Bun API locally with test auth enabled; the new sign-in journeys (approved, rejected, expired re-verify) pass, and the existing journeys pass after signing in.
+15. The app target has the `com.apple.developer.applesignin` entitlement.
+
+Out of scope: logout wipe (#21 — until it lands, a 403 sign-out clears the session but leaves local data on disk, hidden behind sign-in), profile cache/avatars (#15/#16), sync (#17).
+
+## Decisions made during intake (and why)
+
+| Decision | Why |
+|---|---|
+| Acceptance runs against a **local** Bun API started by `verify.sh` | The `dev` stack (#10/#12) isn't deployed; running the real API locally keeps the "real thing, not a code-level double" rule. Swap to `dev` once it exists. |
+| **No silent refresh.** An expired relay token is renewed only by re-running the Apple sheet (Face ID / passcode) and `/auth/sign-in` | Apple can't mint a new identity token without showing its sheet, and the family wants the person re-verified (and the allowlist re-checked) before data is shown or changed. Supersedes `auth-design.md`'s old step 5. |
+| Expired token **gates opening** the app (launch/foreground) and **gates changes**, but never yanks a list already on screen | Taking the list away mid-read is jarring; viewing already-loaded local data is harmless, changing it isn't. |
+| 403 on re-verification = forced sign-out | The person was removed from the allowlist. #21 adds the local wipe. |
+| `fullName` captured on first authorization | Apple gives it once per Apple ID + app; dropping it before #15 lands loses it forever. |
+| Rejection message is generic; network failure gets its own message | "Couldn't reach the server" reveals nothing about the allowlist; the 403 path must stay uninformative. |
+
+## Architecture
+
+### Backend (TypeScript/Bun) — fits the existing shape, adds one operation
+- `packages/models`: `testSignInRequestSchema` — `{ secret, sub, email, ttlSeconds? }`. Response reuses `signInResponseSchema`.
+- `packages/core/useCases/testSignIn.ts`: `testSignIn(deps, input)` — constant-time secret compare → normalized-email allowlist check (same `AllowlistSource`) → the same relay-token issuance as `signIn` (extract the shared `issueRelayToken` rather than duplicating it). `ttlSeconds` lets acceptance tests exercise expiry in seconds; it is only honoured on this test path.
+- `apps/api`: `config.ts` gains `ALLOW_TEST_AUTH` (`"true"` or absent) and `TEST_AUTH_SECRET` (required when `ALLOW_TEST_AUTH=true`). `server.ts` mounts `createTestAuthController` at `POST /auth/test-sign-in` **only** when enabled; otherwise the route doesn't exist and the existing `NOT_FOUND → 404` handler answers. Rejection = 403, empty body, same as `/auth/sign-in`.
+- The Pulumi "only the `dev` stack may set `ALLOW_TEST_AUTH`" hard guard stays with #10, where the stacks are defined.
+- No new port: the test path reuses `AllowlistSource` and `SigningKeyProvider`.
+
+### iOS — new `Auth/` module, one seam
+```
+Domain/AuthSession.swift          pure: { sub, relayToken, expiresAt, displayName? }, isExpired(at:),
+                                  merging(name:) — keeps an existing name when the new one is nil
+Auth/
+  Authenticator.swift             protocol Authenticator { func authenticate() async -> AuthOutcome }
+                                  AuthOutcome = .signedIn(AuthSession) | .rejected | .unreachable | .cancelled
+  AppleAuthenticator.swift        ASAuthorizationController (fullName+email scopes) → identityToken
+                                  → AuthAPIClient.signIn  (Release/Debug)
+  TestAuthenticator.swift         #if UITEST_BUILD only: AuthAPIClient.testSignIn with the identity from
+                                  the launch environment (secret never in source)
+  AuthAPIClient.swift             URLSession; POST /auth/sign-in and /auth/test-sign-in; 200 → session,
+                                  403 → .rejected, transport error / other status → .unreachable
+  KeychainSessionStore.swift      one generic-password item (JSON-encoded AuthSession),
+                                  kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly; load/save/clear
+  AuthModel.swift                 @Observable; state: .signedOut(message?) | .needsVerification(message?) | .signedIn
+                                  launch/foreground: session? none → signedOut; expired → needsVerification
+                                  signIn(): authenticate → apply outcome
+                                  ensureVerified() async -> Bool: valid token → true; else authenticate;
+                                  .rejected → clear session, signedOut; .unreachable → false + message
+App/AuthConfiguration.swift       base URL: Info.plist `FamilySyncAuthBaseURL` (from build setting
+                                  AUTH_BASE_URL); UITEST also accepts launch env FAMILYSYNC_AUTH_BASE_URL
+```
+
+**The seam.** `Authenticator` is the one port: it has two genuine implementations (Apple vs. test-auth) and wraps OS UI plus network. `AuthModel` is tested in-process with a scripted `Authenticator` and the **real** Keychain store (a per-test service name, available in the simulator-hosted unit tests). `AuthAPIClient` is tested against a `URLProtocol` stub (the external HTTP seam). `AppleAuthenticator`'s OS-sheet glue is thin and is not unit-tested, because Apple's UI can't be driven. The acceptance suite covers everything around it through `TestAuthenticator`, which is the documented exception in `acceptance-testing-design.md`.
+
+**Gating changes (9b/c).** `AppContext` gains `ensureVerified: () async -> Bool` (live: `AuthModel.ensureVerified`; tests: `{ true }` or scripted). `TodoListModel` and `RecurringTemplatesModel` route every *user* mutation through it inside their existing `perform` choke point, so mutation methods become `async`. `refresh()` (rollover) is system work and is not gated. A failed or cancelled verification returns `false` before the store is touched, so nothing needs rolling back.
+
+**Name capture (7).** `AppleAuthenticator` puts `credential.fullName` (formatted) into the session. `AuthModel` saves `new.merging(name: existing?.displayName when same sub)`. The name lives in the Keychain session record until #15's profile cache takes ownership.
+
+**Composition.** `FamilySyncApp` builds `AuthModel` (with the authenticator chosen by `#if UITEST_BUILD`) next to the existing models. A root `AuthGateView` switches on `AuthModel.state`. `scenePhase == .active` calls `auth.checkSession()` along with the existing `list.refresh()`. There are no timers, which is what 9a requires, and no detached background work. Each sign-in `Task` is started by a view action and resolves into `AuthModel.state`, which reports every failure as an outcome.
+
+**Build configuration.** XcodeGen adds a `UITest` configuration, Debug-based with `SWIFT_ACTIVE_COMPILATION_CONDITIONS: UITEST_BUILD`, `AUTH_BASE_URL` empty, and `NSAllowsLocalNetworking`. The acceptance and screenshot schemes test with it. Debug points `AUTH_BASE_URL` at `http://localhost:3000` with local networking allowed. Release's `AUTH_BASE_URL` stays a placeholder until #12 deploys a backend. That's harmless, because Release can't sign anyone in before then anyway. The app target gets `FamilySync.entitlements` containing `com.apple.developer.applesignin: [Default]`.
+
+**verify.sh acceptance.** The script checks `bun` is available, then starts `bun apps/api/src/index.ts` from `source/backend` with these settings:
+- per-run `TEST_AUTH_SECRET` and `RELAY_TOKEN_SIGNING_KEY` (random)
+- `FAMILY_ID=acceptance-<run>`
+- `FAMILY_ALLOWED_EMAILS=approved@acceptance.test`
+- `APPLE_AUDIENCE=com.klinker.familysync`
+- a free `PORT`
+
+It waits for the port to accept connections, then passes the base URL and secret to the test runner as `TEST_RUNNER_FAMILYSYNC_*`. A `trap` stops the backend on every exit path, and the backend log goes to `artifacts/acceptance/backend-<stamp>.log`, kept on failure. If `bun` is missing locally, the stage follows the existing graceful-degradation rule in `implementation-guidance.md`: it skips with a loud notice, and CI, which always has both toolchains, stays the run that counts.
+
+**Signals when it breaks.** Client failures surface as UI states. Acceptance failures keep the backend log plus the existing xcresult and screenshot. The backend doesn't log *why* a sign-in was rejected. That observability gap belongs to #25 and is noted there rather than built here.
+
+### Considered and left out
+- **A backend refresh token (`/auth/refresh`).** It would allow truly silent renewal, but the family wants a person present (Face ID) before data is shown or changed. It would also mean more backend code and a longer-lived credential.
+- **Local `LocalAuthentication` re-verify.** It checks only the device owner, not the Apple ID, and doesn't re-check the allowlist.
+- **SwiftUI `SignInWithAppleButton`.** It hard-wires Apple's flow into the view, which would block swapping in the test authenticator. Instead, `ASAuthorizationAppleIDButton` is wrapped in a `UIViewRepresentable` whose tap calls `auth.signIn()`. It's still the official Apple button.
+- **Gating in views instead of models.** It's less code, but it scatters the check across about 10 call sites, and only acceptance tests could cover it.
+
+## UI
+
+### Component tree
+```
+FamilySyncApp
+└─ AuthGateView                    reads AuthModel.state
+   ├─ .signedOut(message)          → SignInView(mode: .signIn)
+   ├─ .needsVerification(message)  → SignInView(mode: .verify)
+   └─ .signedIn                    → TodoListView (existing; mutations await ensureVerified)
+SignInView                         renders only; actions call AuthModel
+├─ title / subtitle (per mode)
+├─ AppleIDButton (UIViewRepresentable around ASAuthorizationAppleIDButton)
+├─ ProgressView while authenticating
+└─ message text
+```
+
+### State inventory
+| View | State | Shows | Identifier |
+|---|---|---|---|
+| SignInView (.signIn) | idle | "Family Sync" + "Sign in to see your family's list" + Apple button | `signInScreen`, `signInButton` |
+| | authenticating | button disabled, spinner | `signingIn` |
+| | rejected | "Family Sync couldn't sign you in." (no reason) | `signInMessage` |
+| | unreachable | "Couldn't reach Family Sync. Check your connection and try again." | `signInMessage` |
+| | cancelled | back to idle, no message | — |
+| SignInView (.verify) | idle | "Welcome back" + "Verify it's you to see your family's list" + Apple button | `verifyScreen`, `signInButton` |
+| | authenticating / unreachable | as above; button remains the retry | `signingIn`, `signInMessage` |
+| | rejected (403) | → `.signedOut` with the generic rejected message | — |
+| TodoListView (expired token, change attempted) | verifying | list stays; Apple sheet over it | — |
+| | success | change applied as usual | — |
+| | cancelled | nothing happens | — |
+| | unreachable | existing `ErrorAlert` with the network message | existing alert |
+| | rejected | → `.signedOut` | — |
+
+There's no empty or loading state of its own: the gate decision comes synchronously from the Keychain at launch.
+
+### Accessibility
+- The Apple button keeps its system label ("Sign in with Apple").
+- Each message is posted as an accessibility announcement when it appears.
+- Text uses Dynamic Type styles.
+- The verify screen's title is a header trait, so VoiceOver lands there first.
