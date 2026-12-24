@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct KeychainError: Error, Equatable {
+struct KeychainError: Error {
     let status: OSStatus
 }
 
