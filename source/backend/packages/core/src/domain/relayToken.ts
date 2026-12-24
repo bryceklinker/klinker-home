@@ -41,9 +41,15 @@ export async function verifyRelayToken(
   }
 }
 
-function parseRelayTokenClaims(payload: Record<string, unknown>): RelayTokenClaims | null {
+function parseRelayTokenClaims(
+  payload: Record<string, unknown>,
+): RelayTokenClaims | null {
   const { sub, familyId, exp } = payload;
-  if (typeof sub !== "string" || typeof familyId !== "string" || typeof exp !== "number") {
+  if (
+    typeof sub !== "string" ||
+    typeof familyId !== "string" ||
+    typeof exp !== "number"
+  ) {
     return null;
   }
   return { sub, familyId, exp };

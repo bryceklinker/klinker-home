@@ -46,14 +46,18 @@ class FakeRelayRoomPort implements RelayRoomPort {
   }
 }
 
-function buildDeps(room: RelayRoomPort = new FakeRelayRoomPort()): RelayMessageDependencies {
+function buildDeps(
+  room: RelayRoomPort = new FakeRelayRoomPort(),
+): RelayMessageDependencies {
   const signingKeyProvider: SigningKeyProvider = {
     getSigningKey: async () => SIGNING_KEY,
   };
   return { room, signingKeyProvider, familyId: FAMILY_ID, clock: () => NOW };
 }
 
-async function signValidRelayToken(overrides: Record<string, unknown> = {}): Promise<string> {
+async function signValidRelayToken(
+  overrides: Record<string, unknown> = {},
+): Promise<string> {
   return new SignJWT({
     sub: "apple-sub-123",
     familyId: FAMILY_ID,
@@ -65,7 +69,11 @@ async function signValidRelayToken(overrides: Record<string, unknown> = {}): Pro
 }
 
 function authEnvelope(token: string): RelayEnvelope {
-  return { type: "auth", payload: JSON.stringify({ token }), timestamp: NOW.toISOString() };
+  return {
+    type: "auth",
+    payload: JSON.stringify({ token }),
+    timestamp: NOW.toISOString(),
+  };
 }
 
 describe("handleRelayMessage", () => {
@@ -118,7 +126,10 @@ describe("handleRelayMessage", () => {
         .setProtectedHeader({ alg: "HS256" })
         .sign(wrongKey);
 
-      await handleRelayMessage(deps, { connectionId: "conn-1", envelope: authEnvelope(token) });
+      await handleRelayMessage(deps, {
+        connectionId: "conn-1",
+        envelope: authEnvelope(token),
+      });
 
       expect(room.closed).toEqual(["conn-1"]);
     });

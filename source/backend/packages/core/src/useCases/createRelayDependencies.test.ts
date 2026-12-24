@@ -1,0 +1,20 @@
+import { describe, expect, it } from "bun:test";
+import { createRelayDependencies } from "./createRelayDependencies";
+import { StaticSigningKeyProvider } from "../adapters/staticSigningKeyProvider";
+import { WebPubSubRoomAdapter } from "../adapters/webPubSubRoomAdapter";
+
+describe("createRelayDependencies", () => {
+  it("wires the real adapters and config from already-validated settings", () => {
+    const deps = createRelayDependencies({
+      familyId: "family-1",
+      relayTokenSigningKey: "relay-signing-key-material",
+      webPubSubConnectionString:
+        "Endpoint=https://test.webpubsub.azure.com;AccessKey=test-access-key;",
+      webPubSubHubName: "sync",
+    });
+
+    expect(deps.room).toBeInstanceOf(WebPubSubRoomAdapter);
+    expect(deps.signingKeyProvider).toBeInstanceOf(StaticSigningKeyProvider);
+    expect(deps.familyId).toBe("family-1");
+  });
+});

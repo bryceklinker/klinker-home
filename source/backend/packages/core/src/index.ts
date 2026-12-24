@@ -14,3 +14,6 @@ export type {
   RelayMessageInput,
 } from "./useCases/handleRelayMessage";
 export type { RelayRoomPort, RelayEnvelope } from "./ports/RelayRoomPort";
+export { WebPubSubRoomAdapter } from "./adapters/webPubSubRoomAdapter";
+export { createRelayDependencies } from "./useCases/createRelayDependencies";
+export type { RelayConfig } from "./useCases/createRelayDependencies";
