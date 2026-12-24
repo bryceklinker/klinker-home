@@ -202,13 +202,15 @@ wait_for_backend() {
 
 # Why: until the dev stack exists (#10/#12) the UI suites sign in against the real API run
 # locally with test auth on. Secrets are random per run and never leave this process tree;
-# xcodebuild hands TEST_RUNNER_* variables to the test runner with the prefix stripped.
+# xcodebuild hands TEST_RUNNER_* variables to the test runner with the prefix stripped. The
+# simulator's runner reads host paths, so journeys count the test sign-ins in the backend log.
 start_backend() {
   local log="$1" port signing_key
   [[ -d "$BACKEND_DIR/node_modules" ]] || (cd "$BACKEND_DIR" && bun install --frozen-lockfile) || return 1
   port="$(free_port)" && signing_key="$(openssl rand -hex 32)" &&
     TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET="$(openssl rand -hex 32)" || return 1
-  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port"
+  export TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET TEST_RUNNER_FAMILYSYNC_AUTH_BASE_URL="http://127.0.0.1:$port" \
+    TEST_RUNNER_FAMILYSYNC_BACKEND_LOG="$(pwd)/$log"
   (cd "$BACKEND_DIR" && exec env ALLOW_TEST_AUTH=true TEST_AUTH_SECRET="$TEST_RUNNER_FAMILYSYNC_TEST_AUTH_SECRET" \
     RELAY_TOKEN_SIGNING_KEY="$signing_key" FAMILY_ID="acceptance-$RUN_STAMP" \
     FAMILY_ALLOWED_EMAILS="$APPROVED_ACCEPTANCE_EMAIL" APPLE_AUDIENCE=com.klinker.familysync HOST=127.0.0.1 PORT="$port" \
