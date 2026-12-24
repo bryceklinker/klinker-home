@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - source/frontend/**
+      # Why: the UI suites sign in against the backend that scripts/verify.sh starts locally.
+      - source/backend/**
       - scripts/**
       - .github/workflows/frontend-ci.yaml
       - .swiftlint.yml
@@ -14,6 +16,8 @@ on:
     branches: [main]
     paths:
       - source/frontend/**
+      # Why: the UI suites sign in against the backend that scripts/verify.sh starts locally.
+      - source/backend/**
       - scripts/**
       - .github/workflows/frontend-ci.yaml
       - .swiftlint.yml
@@ -83,6 +87,12 @@ jobs:
 
       - name: Install tools
         run: brew install xcodegen swiftlint swiftformat xcbeautify
+
+      # Why: acceptance and screenshots start the local Bun API (scripts/verify.sh).
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
 
       - name: scripts/verify.sh ${{ matrix.stage }}
         timeout-minutes: 40
