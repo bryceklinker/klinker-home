@@ -32,6 +32,18 @@ describe("testSignInRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it.each([
+    "sub\ntest-sign-in issued sub=forged",
+    "sub\rforged",
+    "sub\u0000",
+    "sub\u007f",
+    "sub\u2028",
+  ])("rejects a sub containing a control character (%j)", (sub) => {
+    const result = testSignInRequestSchema.safeParse({ ...VALID_BODY, sub });
+
+    expect(result.success).toBe(false);
+  });
+
   it("rejects an email that is not an email address", () => {
     const result = testSignInRequestSchema.safeParse({
       ...VALID_BODY,
