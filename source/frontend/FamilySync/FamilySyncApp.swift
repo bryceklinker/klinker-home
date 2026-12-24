@@ -35,7 +35,12 @@ private struct AppModels {
 private func openModels() -> Result<AppModels, any Error> {
     Result {
         let url = ProcessInfo.processInfo.environment["FAMILYSYNC_STORE_URL"].map(URL.init(fileURLWithPath:))
-        let context = try AppContext.live(store: SwiftDataTodoStore.onDisk(url: url), peerId: PeerIdentity.load())
+        // Why: no AuthModel is composed yet; increment 7 replaces this with AuthModel.ensureVerified.
+        let context = try AppContext.live(
+            store: SwiftDataTodoStore.onDisk(url: url),
+            peerId: PeerIdentity.load(),
+            ensureVerified: { true }
+        )
         return AppModels(list: TodoListModel(context: context), templates: RecurringTemplatesModel(context: context))
     }
 }

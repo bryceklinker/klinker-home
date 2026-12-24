@@ -14,7 +14,7 @@ struct ManageRecurringView: View {
                 }
                 .accessibilityIdentifier("templateRow.\(template.title)")
             }
-            .onMove(perform: model.move)
+            .onMove { source, destination in Task { await model.move(fromOffsets: source, toOffset: destination) } }
         }
         .navigationTitle("Recurring Todos")
         .navigationBarTitleDisplayMode(.inline)

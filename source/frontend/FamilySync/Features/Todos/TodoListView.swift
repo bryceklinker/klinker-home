@@ -3,6 +3,8 @@ import SwiftUI
 struct TodoListView: View {
     @Environment(TodoListModel.self) private var model
     @Environment(RecurringTemplatesModel.self) private var templates
+    // Why: optional until increment 7 puts AuthModel in the environment; make it required then.
+    @Environment(AuthModel.self) private var auth: AuthModel?
     @State private var isAdding = false
     @State private var isManaging = false
 
@@ -19,7 +21,12 @@ struct TodoListView: View {
                 .sheet(isPresented: $isAdding) { AddTodoView() }
                 .errorAlert($model.errorMessage)
                 .errorAlert($templates.errorMessage)
+                .errorAlert(verificationError)
         }
+    }
+
+    private var verificationError: Binding<String?> {
+        Binding(get: { auth?.verificationError }, set: { auth?.verificationError = $0 })
     }
 
     private var list: some View {
@@ -27,7 +34,7 @@ struct TodoListView: View {
             TodoRowView(item: item)
                 .swipeActions {
                     if item.kind == .adhoc {
-                        Button("Delete", role: .destructive) { model.delete(item.id) }
+                        Button("Delete", role: .destructive) { Task { await model.delete(item.id) } }
                     }
                 }
         }

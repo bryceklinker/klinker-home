@@ -15,44 +15,50 @@ final class TodoListModel {
     }
 
     func refresh() {
-        perform {
+        apply {
             try runRollover(context)
             return true
         }
     }
 
-    func addOneOff(title: String) -> Bool {
+    func addOneOff(title: String) async -> Bool {
         guard let title = normalizedTitle(title) else { return false }
-        return perform {
+        return await perform {
             try context.store.upsert(TodoItem.newOneOff(title: title, stamp: context.stamp))
             return true
         }
     }
 
-    func toggleCompleted(_ id: UUID) {
-        edit(id) { $0.isCompleted.toggle() }
-    }
-
-    func delete(_ id: UUID) {
-        edit(id) { $0.isDeleted = true }
-    }
-
-    func rename(_ id: UUID, to title: String) -> Bool {
-        guard let title = normalizedTitle(title) else { return false }
-        return edit(id) { $0.title = title }
+    func toggleCompleted(_ id: UUID) async {
+        await edit(id) { $0.isCompleted.toggle() }
     }
 
     @discardableResult
-    private func edit(_ id: UUID, _ change: (inout TodoItem) -> Void) -> Bool {
-        perform {
+    func delete(_ id: UUID) async -> Bool {
+        await edit(id) { $0.isDeleted = true }
+    }
+
+    func rename(_ id: UUID, to title: String) async -> Bool {
+        guard let title = normalizedTitle(title) else { return false }
+        return await edit(id) { $0.title = title }
+    }
+
+    @discardableResult
+    private func edit(_ id: UUID, _ change: (inout TodoItem) -> Void) async -> Bool {
+        await perform {
             guard let item = try context.store.item(id: id) else { return false }
             try context.store.upsert(item.edited(by: context.stamp, change))
             return true
         }
     }
 
+    private func perform(_ work: () throws -> Bool) async -> Bool {
+        guard await context.ensureVerified() else { return false }
+        return apply(work)
+    }
+
     @discardableResult
-    private func perform(_ work: () throws -> Bool) -> Bool {
+    private func apply(_ work: () throws -> Bool) -> Bool {
         do {
             let isDone = try work()
             try reload()

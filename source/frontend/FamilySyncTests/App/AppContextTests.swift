@@ -4,6 +4,7 @@ import Testing
 
 @MainActor
 @Test func givenLiveContext_whenTimeZoneRead_thenFollowsTheDeviceZoneAsItChanges() throws {
-    let context = try AppContext.live(store: SwiftDataTodoStore.inMemory(), peerId: "peer-test")
+    let store = try SwiftDataTodoStore.inMemory()
+    let context = AppContext.live(store: store, peerId: "peer-test", ensureVerified: { true })
     #expect(context.timeZone() == TimeZone.autoupdatingCurrent)
 }

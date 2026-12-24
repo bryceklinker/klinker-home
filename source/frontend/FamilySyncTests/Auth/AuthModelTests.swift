@@ -158,3 +158,18 @@ private final class Harness {
     #expect(harness.model.state == .signedOut(message: AuthMessage.rejected))
     #expect(harness.store.load() == nil)
 }
+
+@MainActor @Test func givenTokenExpired_whenTwoChangesVerifyAtOnce_thenOneAuthenticationAnswersBoth() async throws {
+    let harness = try Harness(stored: session())
+    harness.expireToken()
+    let first = Task { await harness.model.ensureVerified() }
+    await harness.authenticator.waitUntilHeld()
+    let second = Task { await harness.model.ensureVerified() }
+    await Task.yield()
+
+    await harness.authenticator.release(with: .signedIn(session(expiresAt: launch + 2 * 86400)))
+
+    #expect(await first.value)
+    #expect(await second.value)
+    #expect(await harness.authenticator.callCount == 1)
+}

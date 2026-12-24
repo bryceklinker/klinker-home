@@ -29,6 +29,7 @@ final class AuthModel {
     private(set) var state = AuthState.signedOut(message: nil)
     private(set) var isAuthenticating = false
     var verificationError: String?
+    private var verification: Task<Bool, Never>?
 
     init(authenticator: any Authenticator, store: KeychainSessionStore, now: @escaping () -> Date) {
         self.authenticator = authenticator
@@ -55,6 +56,14 @@ final class AuthModel {
 
     func ensureVerified() async -> Bool {
         guard !hasValidSession else { return true }
+        if let verification { return await verification.value }
+        let started = Task { await verify() }
+        verification = started
+        defer { verification = nil }
+        return await started.value
+    }
+
+    private func verify() async -> Bool {
         switch await authenticate() {
         case .signedIn:
             state = .signedIn
