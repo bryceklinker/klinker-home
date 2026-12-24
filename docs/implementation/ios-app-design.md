@@ -1,18 +1,21 @@
 # iOS App Design — Todo List (Increment 1 scope)
 
-> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache, avatar generation), [`todo-assignment.feature`](../features/todo-assignment.feature)
+> **Related feature(s):** [`shared-todo-list.feature`](../features/shared-todo-list.feature), [`recurring-todo-set-management.feature`](../features/recurring-todo-set-management.feature), [`sign-in-and-access-control.feature`](../features/sign-in-and-access-control.feature) (sign-in gate, session expiry, logout wipe), [`member-identification.feature`](../features/member-identification.feature) (profile cache, avatar generation), [`todo-assignment.feature`](../features/todo-assignment.feature)
 
 Native Swift + SwiftUI, iOS only. This document is implementation guidance
-for the iOS app in `source/frontend/`; increment 1 (local-only) is built.
+for the iOS app in `source/frontend/`; increment 1 (local-only) is built,
+and Sign in with Apple (issue #20) adds `Auth/` and gates the list behind sign-in.
 
 ## Project layout
 ```
 source/frontend/
   project.yml                    # XcodeGen; the .xcodeproj is generated, not committed
   FamilySync/
-    FamilySyncApp.swift          # App entry; opens the store, builds models, launch-failure view
+    FamilySyncApp.swift          # App entry; opens the store, builds models (incl. AuthModel), launch-failure view
+    FamilySync.entitlements      # com.apple.developer.applesignin
     App/                         # Composition root (may import SwiftUI/UIKit)
-      AppContext.swift           # store + peer id + clock + device zone (autoupdating); "today"
+      AppContext.swift           # store + peer id + clock + device zone (autoupdating); "today"; ensureVerified
+      AuthConfiguration.swift    # auth base URL (Info.plist FamilySyncAuthBaseURL; UITest also reads launch env)
       PeerIdentity.swift
       RolloverRunner.swift       # runs Domain rollover against the store
       SignificantTimeChange.swift # midnight / zone-change refresh hook
@@ -25,7 +28,9 @@ source/frontend/
       VisibleTodos.swift         # visibility + sort
       UUIDv5.swift               # deterministic instance ids
       TodoStore.swift            # persistence protocol
+      AuthSession.swift          # { sub, relayToken, expiresAt, displayName? }; isExpired(at:), name merging
     Features/
+      SignIn/                    # AuthGateView (root gate), SignInView (sign-in / verify modes), AppleIDButton
       Todos/                     # list, row, add sheet, detail, list model, alerts
       Recurring/                 # Manage screen, template editor, templates model
     Persistence/
@@ -33,9 +38,17 @@ source/frontend/
       SwiftDataTodoStore.swift
     Rendering/       (later — avatar rasterizing, see "Default avatar generation")
     Sync/            (increment 5 — see sync-protocol-design.md)
-    Auth/            (increment 3 — see auth-design.md)
-  FamilySyncTests/               # Swift Testing unit suite (Domain, Persistence, Features, App)
-  FamilySyncAcceptanceTests/     # XCUITest journeys; fresh store per test via FAMILYSYNC_STORE_URL
+    Auth/                        # Sign in with Apple + session (issue #20) — see auth-design.md
+      Authenticator.swift        # the one port: authenticate() async -> AuthOutcome
+                                 #   (.signedIn(AuthSession) | .rejected | .unreachable | .cancelled)
+      AppleAuthenticator.swift   # ASAuthorizationController (fullName + email) -> AuthAPIClient.signIn
+      TestAuthenticator.swift    # #if UITEST_BUILD only: AuthAPIClient.testSignIn, identity from launch env
+      AuthAPIClient.swift        # POST /auth/sign-in, /auth/test-sign-in; 200/403/other -> outcome
+      KeychainSessionStore.swift # one generic-password item holding the JSON AuthSession
+      AuthModel.swift            # @Observable session state, signIn(), checkSession(), ensureVerified()
+  FamilySyncTests/               # Swift Testing unit suite (Domain, Persistence, Features, App, Auth)
+  FamilySyncAcceptanceTests/     # XCUITest journeys; fresh store per test via FAMILYSYNC_STORE_URL;
+                                 #   sign in through test auth (acceptance-testing-design.md)
 ```
 Keep `Domain/` free of SwiftData/UIKit imports — it's pure Swift logic
 (the todo model + merge/rollover algorithms). That lets the hardest logic
@@ -298,10 +311,43 @@ via the same `profile` event, and `isCustomAvatar` is set to `true` —
 which is what stops step 2 above from ever silently regenerating over it
 if the display name changes later.
 
+## Sign-in and session states
+The rules (what gates what, and why) live in auth-design.md's "Session
+expiry and re-verification"; the module shape and UI states live in
+`2026-12-23-ios-sign-in-design.md`. In short, `AuthModel.state` is one of:
+- **`signedOut(message?)`**: no stored session, or a 403 forced a
+  sign-out. `AuthGateView` shows `SignInView` in sign-in mode; no todo data
+  is visible.
+- **`needsVerification(message?)`**: a stored session whose token has
+  expired, found at launch or on return to the foreground
+  (`checkSession()`). `SignInView` shows in verify mode; the list is never
+  shown until the Apple sheet + `/auth/sign-in` succeeds.
+- **`signedIn`**: an unexpired session; `TodoListView` shows as before.
+
+The gate decision comes synchronously from the Keychain at launch, so
+there's no loading state. There are no timers: a token that expires while
+the list is open changes nothing on screen.
+
+**Gating changes.** `AppContext.ensureVerified: () async -> Bool` (live:
+`AuthModel.ensureVerified`) is awaited inside `TodoListModel`'s and
+`RecurringTemplatesModel`'s existing `perform` choke point, before the
+store is touched, for every *user* mutation. A valid token returns `true`
+immediately; an expired one runs the Apple sheet + `/auth/sign-in`. A
+cancel or network failure returns `false` before anything changes, so
+nothing needs rolling back. Rollover (`refresh()`) is system work and is
+not gated. Gating sits in the models rather than the views so it's one
+check, unit-tested, instead of about ten scattered call sites only
+acceptance tests could cover.
+
 ## Keychain / logout wipe
-Store only the relay auth token (see auth-design.md) in Keychain — never
-todo content in Keychain. On logout:
-1. Delete the Keychain item(s) holding the relay token / Apple credential state.
+The Keychain holds one item: the `AuthSession` record (relay token, its
+expiry, `sub`, and the `fullName` captured on first authorization — see
+auth-design.md), JSON-encoded as a generic-password item with
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. Never todo content in
+Keychain. A 403 on re-verification clears this record and returns to
+sign-in, but it leaves local data on disk, hidden behind sign-in, until
+logout (#21) adds the wipe below. On logout:
+1. Delete the Keychain `AuthSession` record (and any Apple credential state).
 2. Delete the entire local persistence store (drop the SwiftData/Core Data
    store file, not just its rows) so no residual todo content survives on
    disk.
