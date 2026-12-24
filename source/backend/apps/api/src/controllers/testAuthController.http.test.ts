@@ -4,7 +4,7 @@ import { StaticAllowlistSource } from "@family-sync/core";
 import {
   TEST_FAMILY_ID,
   TEST_TOKEN_TTL_SECONDS,
-} from "../../testing/testSignInDependencies";
+} from "../../testing/signInFixtureDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 

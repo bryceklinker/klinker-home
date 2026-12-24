@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { createTestSignInDependencies } from "../testing/testSignInDependencies";
+import { createSignInFixtureDependencies } from "../testing/signInFixtureDependencies";
 import { Server } from "./server";
 import { startTestServer } from "../testing/testServer";
 import type { TestServerHandle } from "../testing/testServer";
@@ -8,7 +8,7 @@ describe("Server", () => {
   let server: Server;
 
   beforeEach(async () => {
-    server = new Server(await createTestSignInDependencies());
+    server = new Server(await createSignInFixtureDependencies());
   });
 
   afterEach(async () => {
@@ -32,7 +32,7 @@ describe("Server", () => {
   describe("bind address", () => {
     async function listenCapturingLog(...hostname: [] | [string]): Promise<string[]> {
       const lines: string[] = [];
-      server = new Server(await createTestSignInDependencies(), undefined, (line) =>
+      server = new Server(await createSignInFixtureDependencies(), undefined, (line) =>
         lines.push(line),
       );
       server.listen(0, ...hostname);

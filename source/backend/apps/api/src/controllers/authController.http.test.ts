@@ -6,7 +6,7 @@ import {
   TEST_AUDIENCE,
   TEST_FAMILY_ID,
   TEST_ISSUER,
-} from "../../testing/testSignInDependencies";
+} from "../../testing/signInFixtureDependencies";
 import { startTestServer } from "../../testing/testServer";
 import type { TestServerHandle } from "../../testing/testServer";
 
