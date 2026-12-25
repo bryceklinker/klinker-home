@@ -22,11 +22,13 @@ machines/environments as needed. This doc is the handoff checklist.
   inside `.github/workflows/deploy.yml` (see infrastructure-design.md's
   "The bootstrap chicken-and-egg"), authenticated via OIDC like the rest
   of that workflow. A human still needs an Azure subscription to exist
-  and a federated OIDC credential + GitHub Environment variables
-  (`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`) configured
-  once per environment before the workflow can authenticate — that
-  one-time setup is Azure AD/GitHub configuration, not a bootstrap script
-  a human has to remember to re-run. Note this piece has **no macOS
+  and a federated OIDC credential + GitHub Environment **secrets** (not
+  Variables — `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`
+  must stay out of CI logs and the GitHub UI, which only Secrets, being
+  write-only and log-masked, guarantee) configured once per environment
+  before the workflow can authenticate — that one-time setup is Azure
+  AD/GitHub configuration, not a bootstrap script a human has to
+  remember to re-run. Note this piece has **no macOS
   dependency** — Pulumi, Node, the Azure CLI, and the auth API/relay code
   can all be built and deployed from any machine (including this one),
   unlike the iOS app.

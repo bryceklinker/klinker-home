@@ -157,16 +157,25 @@ proven against.
 Zero long-lived Azure secrets stored in GitHub, per infrastructure-design.md
 's explicit OIDC requirement:
 - `azure/login@v2` with federated workload identity: `client-id`,
-  `tenant-id`, `subscription-id` — these are **not secrets** (they're
-  GUIDs identifying the app registration/tenant/subscription, not
-  credentials), so they're stored as GitHub Environment **variables**
-  (`vars.AZURE_CLIENT_ID` etc.), scoped per-environment so `dev` and
-  `prod` can use different app registrations if desired. This is a
-  one-time manual prerequisite (Azure AD app registration + federated
-  credential trusting `repo:<org>/<repo>:environment:<env>`, configured
-  in Azure, plus the matching GitHub Environment variables) that this PR
-  cannot perform without live Azure access — documented, not implemented,
-  in the PR description.
+  `tenant-id`, `subscription-id`. These GUIDs identify the app
+  registration/tenant/subscription rather than being credentials
+  themselves, but they're still stored as GitHub Environment **secrets**
+  (`secrets.AZURE_CLIENT_ID` etc.), not Variables — GitHub Variables are
+  plaintext-visible in the repo/environment Settings UI at any time and
+  are never masked in workflow run logs, whereas Secrets are write-only
+  once set (unreadable again via the UI) and are automatically masked
+  wherever they'd otherwise appear in logs. The human's explicit
+  requirement is that these three values never be visible in CI logs or
+  the GitHub UI, which only Secrets satisfy. Secrets are scoped
+  per-environment exactly the same way Variables are, so `dev` and `prod`
+  can still use different app registrations if desired — switching from
+  Variables to Secrets changes nothing about the per-environment OIDC
+  scoping below. This is a one-time manual prerequisite (Azure AD app
+  registration + federated credential trusting
+  `repo:<org>/<repo>:environment:<env>`, configured in Azure, plus the
+  matching GitHub Environment secrets) that this PR cannot perform
+  without live Azure access — documented, not implemented, in the PR
+  description.
 - The job's `environment:` key is set to the stack name (`dev`/`prod`),
   which GitHub includes in the OIDC token's `sub` claim
   (`repo:...:environment:dev`) — this is what lets the Azure federated
