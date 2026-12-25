@@ -14,11 +14,6 @@
 name: Pulumi Deploy
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - source/backend/infra/**
-      - .github/workflows/deploy.yml
   workflow_dispatch:
     inputs:
       stack:

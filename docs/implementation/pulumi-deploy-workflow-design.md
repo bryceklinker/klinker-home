@@ -11,6 +11,12 @@ bootstrap) and issue #12 (preview/up) as one workflow, per
 infrastructure-design.md's "CI integration" section and
 implementation-guidance.md's build-order item 4.
 
+**Trigger: manual only.** The workflow's sole trigger is
+`workflow_dispatch` (with `stack`/`action` inputs) — there is no `push`
+or other automatic trigger. Every run, including bootstrap and
+`pulumi preview`, is kicked off on demand by a human; nothing in this
+workflow runs as a side effect of a commit landing on `main`.
+
 ## Scope decision: image build/push deferred to issue #10
 
 infrastructure-design.md's "Infra deploy" bullet describes one workflow
@@ -115,7 +121,7 @@ actually checks:
 | Bootstrap | Automated | None — idempotent, safe to re-run unconditionally |
 | Program-exists guard | Automated | Fails loud, not hard — explicit skip of remaining stages until issue #10 lands |
 | `pulumi preview` | Automated | Runs automatically once bootstrap + guard pass (non-mutating, safe to automate per `promotion.md`'s "automated gates decide by objective criteria") |
-| `pulumi up` (dev) | Automated trigger, manual stack choice | Only reachable via `workflow_dispatch` with `action: up` — never on a plain push — but no required-reviewer approval, since `dev` is the admin's own low-stakes testing stack |
+| `pulumi up` (dev) | Manual trigger, no approval gate | Only reachable via an explicit human `workflow_dispatch` with `action: up` — the whole workflow is manual-only, there is no automatic trigger of any kind — but no required-reviewer approval beyond that dispatch, since `dev` is the admin's own low-stakes testing stack |
 | `pulumi up` (prod) | Human gate | Requires a GitHub Environment (`pulumi-prod`) with required reviewers, configured once in repo Settings → Environments (cannot be expressed in workflow YAML itself — documented as a one-time manual repo-config prerequisite, distinct from the now-automated state bootstrap) |
 
 This follows `promotion.md`'s automated-vs-human split: preview is

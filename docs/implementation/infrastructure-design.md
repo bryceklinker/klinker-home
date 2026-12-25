@@ -152,10 +152,11 @@ Two separate deploy concerns, two workflows:
    `pulumi-deploy-workflow-design.md` for the full pipeline design) —
    three jobs: an idempotent state-backend bootstrap (see "The bootstrap
    chicken-and-egg" above) first, then `pulumi preview`, then a gated
-   `pulumi up`. Triggered by `workflow_dispatch` (choosing stack `dev`/
-   `prod` and `preview`/`up`) and by push to `main` on changes to the
-   Pulumi program path (auto-runs bootstrap + `preview` against `dev`
-   only — `up` always needs an explicit manual dispatch). `pulumi up`
+   `pulumi up`. **Manual-only**: the workflow's sole trigger is
+   `workflow_dispatch` (choosing stack `dev`/`prod` and `preview`/`up`)
+   — there is no automatic `push`-to-`main` trigger, so every run
+   including bootstrap and `preview` is kicked off on demand by a human,
+   never as a side effect of a commit landing on `main`. `pulumi up`
    against `prod` additionally sits behind a GitHub Environment
    (`prod`) with a required-reviewer protection rule — a one-time manual
    repo-configuration prerequisite (Settings → Environments), not
