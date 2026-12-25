@@ -35,23 +35,17 @@ jobs:
   verify:
     name: Frontend CI
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Fast checks (format-check, lint, build, test)
+          - name: Fast checks and release archive
             id: fast-checks
-            stage: ""
-          - name: Acceptance
-            id: acceptance
-            stage: acceptance
-          - name: Release archive (unsigned)
-            id: archive
-            stage: archive
-          - name: App Store screenshots
-            id: screenshots
-            stage: screenshots
+            stages: "fast archive"
+          - name: Acceptance and App Store screenshots
+            id: ui-suites
+            stages: "acceptance screenshots"
     # Why: Xcode 27.2 with its own iOS 27.2 runtime. With Xcode 27.0 and the image's iOS 27.0
     # runtime, simulator installs and UI test bootstraps hung in two runs of three.
     env:
@@ -91,12 +85,12 @@ jobs:
         with:
           bun-version: "1.4.5"
 
-      - name: scripts/verify.sh ${{ matrix.stage }}
-        timeout-minutes: 40
-        run: scripts/verify.sh ${{ matrix.stage }}
+      - name: scripts/verify.sh ${{ matrix.stages }}
+        timeout-minutes: 50
+        run: scripts/verify.sh ${{ matrix.stages }}
 
       - name: Upload App Store screenshots
-        if: matrix.id == 'screenshots' && success()
+        if: matrix.id == 'ui-suites' && success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-store-screenshots

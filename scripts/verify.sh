@@ -38,15 +38,19 @@ FAST_STAGES=(format-check lint build test)
 TEST_AUTH_MARKERS=(test-sign-in TestAuthenticator TestSignInRequest FAMILYSYNC_TEST_)
 
 usage() {
-  echo "usage: scripts/verify.sh [format-check|lint|build|test|acceptance|screenshots|archive]" >&2
+  echo "usage: scripts/verify.sh [fast|format-check|lint|build|test|acceptance|screenshots|archive]..." >&2
   exit 2
 }
 
-case "${1:-}" in
-  "") stages=("${FAST_STAGES[@]}") ;;
-  format-check | lint | build | test | acceptance | screenshots | archive) stages=("$1") ;;
-  *) usage ;;
-esac
+stages=()
+(($#)) || set -- fast
+for arg in "$@"; do
+  case "$arg" in
+    fast) stages+=("${FAST_STAGES[@]}") ;;
+    format-check | lint | build | test | acceptance | screenshots | archive) stages+=("$arg") ;;
+    *) usage ;;
+  esac
+done
 
 held_lock=""
 backend_pid=""
