@@ -12,13 +12,26 @@ machines/environments as needed. This doc is the handoff checklist.
   Developer Program membership — required for Sign in with Apple and APNs
   capabilities. An App ID / Bundle ID with Sign in with Apple enabled, and
   (for push-triggered wake) Push Notifications + an APNs auth key (.p8).
-- **Backend/infra**: a Pulumi CLI install and an Azure subscription (an
-  Azure free account is sufficient to start — see
-  infrastructure-design.md's Always-free-tier policy), plus the Azure CLI
-  (`az login`) for the one-time state-storage bootstrap. Note this piece
-  has **no macOS dependency** — Pulumi, the Azure CLI, and the auth
-  API/relay code can all be built and deployed from any machine (including
-  this one), unlike the iOS app.
+- **Backend/infra**: a Pulumi CLI install, Node.js (pinned via the
+  repo-root `.nvmrc` — Pulumi's `nodejs` language host runs the
+  TypeScript program under a real Node process, separate from `bun`'s
+  role installing dependencies), and an Azure subscription (an Azure
+  free account is sufficient to start — see infrastructure-design.md's
+  Always-free-tier policy). The state-storage bootstrap is no longer a
+  manual `az login` step a human runs once — it's an idempotent job
+  inside `.github/workflows/deploy.yml` (see infrastructure-design.md's
+  "The bootstrap chicken-and-egg"), authenticated via OIDC like the rest
+  of that workflow. A human still needs an Azure subscription to exist
+  and a federated OIDC credential + GitHub Environment **secrets** (not
+  Variables — `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`
+  must stay out of CI logs and the GitHub UI, which only Secrets, being
+  write-only and log-masked, guarantee) configured once per environment
+  before the workflow can authenticate — that one-time setup is Azure
+  AD/GitHub configuration, not a bootstrap script a human has to
+  remember to re-run. Note this piece has **no macOS
+  dependency** — Pulumi, Node, the Azure CLI, and the auth API/relay code
+  can all be built and deployed from any machine (including this one),
+  unlike the iOS app.
 - A GitHub repo secret `FAMILY_ALLOWED_EMAILS` holding the real family
   members' allowed email addresses, one per line (see auth-design.md)
   before the allowlist-publish workflow can run.
@@ -30,10 +43,12 @@ something executed in this session):
    networking, no login. Get the data model, recurrence rollover, and UI
    solid and unit-tested first; it's the foundation everything else syncs.
 2. **Infrastructure bootstrap + backend** (infrastructure-design.md,
-   backend-relay-design.md): the one-time state-storage bootstrap, then the
-   Pulumi program for Key Vault + Web PubSub + the Container Apps auth API,
-   plus the `/auth/sign-in` endpoint itself (auth-design.md) — deployable
-   and testable with a real Apple ID before wiring the client to it.
+   backend-relay-design.md): the state-storage bootstrap (now the first
+   job of `.github/workflows/deploy.yml`, not a manual step — see
+   "Prerequisites" above), then the Pulumi program for Key Vault + Web
+   PubSub + the Container Apps auth API, plus the `/auth/sign-in`
+   endpoint itself (auth-design.md) — deployable and testable with a
+   real Apple ID before wiring the client to it.
 3. **Verification CI**: the iOS half exists as
    `.github/workflows/frontend-ci.yaml` (see "Frontend CI" below), which
    calls `scripts/verify.sh` stages and never re-implements them in YAML.
@@ -42,11 +57,18 @@ something executed in this session):
    `frontend-ci.yaml` — the backend needs no macOS runner, so it runs on
    `ubuntu-latest` and gains nothing from sharing a job with the iOS
    workflow.
-4. **Infra deploy CI**: the Pulumi preview/up workflow and the
-   allowlist-publish workflow (infrastructure-design.md, auth-design.md)
-   — a different concern from verification (it touches real Azure
-   resources via OIDC), so its own workflow; doesn't need macOS, `ubuntu-latest`
-   is fine.
+4. **Infra deploy CI**: `.github/workflows/deploy.yml` — the state-backend
+   bootstrap job plus the Pulumi preview/up jobs (issues #11, #12; see
+   infrastructure-design.md's "CI integration" and
+   `pulumi-deploy-workflow-design.md` for the full pipeline design) —
+   and, separately, the allowlist-publish workflow (auth-design.md, not
+   yet built). A different concern from verification (it touches real
+   Azure resources via OIDC), so its own workflow; doesn't need macOS,
+   `ubuntu-latest` is fine. Note the Pulumi program itself (issue #10)
+   doesn't exist yet — `deploy.yml`'s pulumi-preview/pulumi-up jobs
+   explicitly detect that and skip with a loud warning rather than
+   failing or no-op'ing silently, until that program lands at
+   `source/backend/infra/`.
 5. **Sync integration** (sync-protocol-design.md): wire the local todo
    store to the relay — this is where the merge/reconciliation logic from
    step 1's tests gets exercised against the real network path, using the
@@ -288,7 +310,13 @@ read-only (`contents: read`).
   (sync-protocol-design.md), and whether to implement it in increment 5 or
   defer it — the background-refresh-only path works without it, just with
   weaker overlap odds.
-- **One-time Pulumi state-backend bootstrap mechanics**
-  (infrastructure-design.md) — manual CLI step vs. a tiny one-off script;
-  deliberately left lightweight since it only ever runs once per
-  environment.
+- **Pulumi state-backend bootstrap mechanics — resolved, no longer open**:
+  not a manual CLI step or a one-off script a human runs once per
+  environment, but an idempotent Azure CLI job
+  (`scripts/bootstrap-pulumi-state.sh`) that's the first job of
+  `.github/workflows/deploy.yml`, run via OIDC on every deploy-workflow
+  invocation — see infrastructure-design.md's "The bootstrap
+  chicken-and-egg" and "CI integration" sections. This keeps the backend
+  self-healing (a deleted/recreated state storage account repairs itself
+  on the next run) rather than depending on someone remembering a
+  one-off step.
