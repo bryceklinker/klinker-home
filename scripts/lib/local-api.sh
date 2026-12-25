@@ -7,6 +7,8 @@ free_port() {
 backend_failed_to_start() {
   echo "backend $1; log: $2" >&2
   tail -n 20 "$2" >&2
+  echo "host load: $(uptime)" >&2
+  memory_pressure -Q 2>/dev/null | sed 's/^/host memory: /' >&2
   return 1
 }
 
