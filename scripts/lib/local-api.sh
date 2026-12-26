@@ -9,6 +9,8 @@ backend_failed_to_start() {
   tail -n 20 "$2" >&2
   echo "host load: $(uptime)" >&2
   memory_pressure -Q 2>/dev/null | sed 's/^/host memory: /' >&2
+  echo "host processes: $(ps -A | wc -l | tr -d ' '); busiest:" >&2
+  ps -Ao pid,pcpu,state,comm -r | head -n 16 >&2
   return 1
 }
 

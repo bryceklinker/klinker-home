@@ -51,13 +51,6 @@ boot_simulator() {
   xcrun simctl bootstatus "$1" -b >/dev/null
 }
 
-# A CI runner has too little memory to keep one stage's simulator booted while the next stage
-# boots another; locally the simulator stays up so reruns skip the boot.
-shutdown_simulator_in_ci() {
-  is_ci || return 0
-  xcrun simctl shutdown "$1" >/dev/null 2>&1 || true
-}
-
 keep_failed_bundle() {
   local bundle="$1" udid="$2" started="$3" dir stamp
   dir="$(dirname "$bundle")"
@@ -90,7 +83,6 @@ run_tests_on_simulator() {
     -default-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" \
     -maximum-test-execution-time-allowance "$TEST_ALLOWANCE_SECONDS" || status=1
   ((status)) && keep_failed_bundle "$bundle" "$udid" "$started"
-  shutdown_simulator_in_ci "$udid"
   release_lock
   return "$status"
 }

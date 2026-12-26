@@ -201,14 +201,19 @@ screenshots (`IOS_ACCEPTANCE_DESTINATION`, `IOS_SCREENSHOT_DESTINATION`).
 A simulator created during the job took about 25 minutes to install the
 app. xcodegen, swiftlint, swiftformat and xcbeautify come from Homebrew.
 
-Two parallel jobs, each one `scripts/verify.sh` call naming its stages in order (`scripts/verify.sh` runs every stage it is given and reports all failures together). Every leg installs a pinned Bun, because the UI suites start the local auth API, and backend changes trigger the workflow too:
+Three parallel jobs, each one `scripts/verify.sh` call naming its stages in order (`scripts/verify.sh` runs every stage it is given and reports all failures together). Every leg installs a pinned Bun, because the UI suites start the local auth API, and backend changes trigger the workflow too:
 
 | Job | Command | Proves |
 | --- | --- | --- |
 | Fast checks and release archive | `scripts/verify.sh fast archive` | format-check, lint, build, unit tests (the required Lane 2 check), then the shipping Release configuration archives for devices (unsigned, `CODE_SIGNING_ALLOWED=NO`) |
-| Acceptance and App Store screenshots | `scripts/verify.sh acceptance screenshots` | the XCUITest acceptance suite, then the screenshot journey; PNGs uploaded as the `app-store-screenshots` artifact |
+| Acceptance | `scripts/verify.sh acceptance` | the XCUITest acceptance suite |
+| App Store screenshots | `scripts/verify.sh screenshots` | the screenshot journey; PNGs uploaded as the `app-store-screenshots` artifact |
 
-Why two jobs rather than one per stage: GitHub has few `xcode-27` runners, and a job that isn't given one within 15 minutes is cancelled ("not acquired by Runner of type hosted"). That limit is GitHub's and not configurable. Four jobs meant four runner requests per run, and PR runs regularly lost one or two to it. Two requests halve that exposure without lengthening the run, because the UI suites leg was already the longest path. One job would request a single runner, but serial runs would take about 45 minutes, and a single dropped request would lose every check.
+Why this split:
+- GitHub has few `xcode-27` runners, and cancels a job that isn't given one within 15 minutes ("not acquired by Runner of type hosted"). That limit is GitHub's and not configurable, so each job is another chance to lose a runner. The archive takes about a minute, so it shares the fast checks' runner rather than requesting its own.
+- The two UI suites each get a fresh runner. Run back to back on one runner, acceptance passed but left it with a load average near 580 on 3 CPUs. The screenshot stage's local API then printed nothing for 90 seconds and missed its readiness deadline.
+
+When a run is still cancelled for lack of a runner, re-run the cancelled jobs.
 
 When a job doesn't succeed, its kept results are uploaded per job and
 attempt: the failed result bundles, plus a simulator
