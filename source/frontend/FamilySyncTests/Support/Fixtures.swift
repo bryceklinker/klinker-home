@@ -44,14 +44,16 @@ final class FixedClock {
 func makeContext(
     clock: FixedClock = FixedClock(now: Date(timeIntervalSince1970: 1_796_914_800)),
     store: (any TodoStore)? = nil,
-    zone identifier: String = "America/Chicago"
+    zone identifier: String = "America/Chicago",
+    ensureVerified: @escaping () async -> Bool = { true }
 ) throws -> AppContext {
     let zone = try #require(TimeZone(identifier: identifier))
     return try AppContext(
         store: store ?? SwiftDataTodoStore.inMemory(),
         peerId: "peer-test",
         now: { clock.now },
-        timeZone: { zone }
+        timeZone: { zone },
+        ensureVerified: ensureVerified
     )
 }
 
@@ -76,4 +78,31 @@ func storeHolding(_ record: any PersistentModel) throws -> SwiftDataTodoStore {
     container.mainContext.insert(record)
     try container.mainContext.save()
     return SwiftDataTodoStore(container: container)
+}
+
+@MainActor
+final class PendingVerifier {
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+    private var isApproved = false
+
+    func verify() async -> Bool {
+        guard !isApproved else { return true }
+        return await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Bounded so a model that never verifies fails the test instead of hanging it.
+    func waitUntilPending(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0 ..< 10000 where waiters.count < count {
+            await Task.yield()
+        }
+        guard waiters.count < count else { return }
+        Issue.record("expected \(count) pending verifications, saw \(waiters.count)", sourceLocation: sourceLocation)
+    }
+
+    func approve(afterPending count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waitUntilPending(count, sourceLocation: sourceLocation)
+        isApproved = true
+        waiters.forEach { $0.resume(returning: true) }
+        waiters = []
+    }
 }

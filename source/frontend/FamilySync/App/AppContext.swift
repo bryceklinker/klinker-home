@@ -6,9 +6,16 @@ struct AppContext {
     let peerId: String
     let now: () -> Date
     let timeZone: () -> TimeZone
+    let ensureVerified: () async -> Bool
 
-    static func live(store: any TodoStore, peerId: String) -> AppContext {
-        AppContext(store: store, peerId: peerId, now: { Date() }, timeZone: { TimeZone.autoupdatingCurrent })
+    static func live(store: any TodoStore, peerId: String, ensureVerified: @escaping () async -> Bool) -> AppContext {
+        AppContext(
+            store: store,
+            peerId: peerId,
+            now: { Date() },
+            timeZone: { TimeZone.autoupdatingCurrent },
+            ensureVerified: ensureVerified
+        )
     }
 
     var today: CalendarDay {

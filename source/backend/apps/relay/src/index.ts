@@ -1,7 +1,12 @@
-import { createRelayDependencies } from "@family-sync/core";
+import {
+  configureConsoleLogging,
+  createConsoleLogger,
+  createRelayDependencies,
+} from "@family-sync/core";
 import { loadAppSettings } from "./config";
 import { Server } from "./server";
 
+configureConsoleLogging();
 const settings = loadAppSettings();
 const deps = createRelayDependencies({
   familyId: settings.FAMILY_ID,
@@ -9,5 +14,5 @@ const deps = createRelayDependencies({
   webPubSubConnectionString: settings.WEBPUBSUB_CONNECTION_STRING,
   webPubSubHubName: settings.WEBPUBSUB_HUB_NAME,
 });
-const server = new Server(deps);
+const server = new Server(deps, createConsoleLogger());
 server.listen(settings.PORT);

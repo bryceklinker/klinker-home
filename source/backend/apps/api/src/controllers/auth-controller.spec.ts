@@ -53,6 +53,19 @@ describe("POST /auth/sign-in (real server, real HTTP)", () => {
     expect(relayClaims["familyId"]).toBe(TEST_FAMILY_ID);
   });
 
+  it("logs nothing for a successful sign-in", async () => {
+    handle = await startTestServer();
+    const identityToken = await handle.deps.signToken(
+      appleClaimsFor("member@icloud.com"),
+    );
+    const entriesBeforeSignIn = [...handle.logger.entries];
+
+    const response = await postSignIn(handle, { identityToken });
+
+    expect(response.status).toBe(200);
+    expect(handle.logger.entries).toEqual(entriesBeforeSignIn);
+  });
+
   it("passes each request's own body through intact, independent of prior requests", async () => {
     handle = await startTestServer();
     const firstToken = await handle.deps.signToken({

@@ -1,5 +1,10 @@
 name: FamilySync
+configs:
+  Debug: debug
+  Release: release
+  UITest: debug
 options:
+  defaultConfig: Debug
   deploymentTarget:
     iOS: "26.0"
 targets:
@@ -19,6 +24,19 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: FamilySync/FamilySync.entitlements
+        INFOPLIST_FILE: FamilySync/Info.plist
+      configs:
+        Debug:
+          AUTH_BASE_URL: http://localhost:3000
+          INFOPLIST_FILE: FamilySync/Info-LocalNetworking.plist
+        UITest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG UITEST_BUILD
+          AUTH_BASE_URL: ""
+          INFOPLIST_FILE: FamilySync/Info-LocalNetworking.plist
+        Release:
+          # .invalid never resolves, so sign-in fails as unreachable instead of calling someone else's server.
+          AUTH_BASE_URL: https://family-sync-backend-not-deployed-until-issue-12.invalid
   FamilySyncTests:
     type: bundle.unit-test
     platform: iOS
@@ -72,10 +90,12 @@ schemes:
       targets:
         FamilySync: all
     test:
+      config: UITest
       targets: [FamilySyncAcceptanceTests]
   FamilySyncScreenshots:
     build:
       targets:
         FamilySync: all
     test:
+      config: UITest
       targets: [FamilySyncScreenshots]

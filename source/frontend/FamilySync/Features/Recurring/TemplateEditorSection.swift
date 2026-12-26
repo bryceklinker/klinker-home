@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TemplateEditorSection: View {
     @Environment(RecurringTemplatesModel.self) private var model
+    @Environment(AuthModel.self) private var auth
     @State private var title = ""
     @State private var isConfirmingRemoval = false
     let templateID: UUID
@@ -38,12 +39,12 @@ struct TemplateEditorSection: View {
     private func status(_ template: RecurringTemplate) -> some View {
         Section {
             NextOccurrenceRow(text: nextOccurrenceText(template))
-            Toggle("Paused", isOn: Binding(get: { !template.isActive }, set: { model.setPaused(templateID, $0) }))
+            Toggle("Paused", isOn: Binding(get: { !template.isActive }, set: setPaused))
                 .accessibilityIdentifier("pauseToggle")
             Button("Remove from recurring set", role: .destructive) { isConfirmingRemoval = true }
                 .accessibilityIdentifier("removeTemplateButton")
                 .confirmationDialog("Remove from recurring set?", isPresented: $isConfirmingRemoval) {
-                    Button("Remove", role: .destructive) { model.remove(templateID) }
+                    Button("Remove", role: .destructive) { Task { await model.remove(templateID) } }
                 } message: {
                     Text("This period's todo stays until its period ends.")
                 }
@@ -62,13 +63,18 @@ struct TemplateEditorSection: View {
         Binding(get: { rule.interval }, set: { changeRule(unit: rule.unit, interval: $0) })
     }
 
+    private func setPaused(_ isPaused: Bool) {
+        Task { await model.setPaused(templateID, isPaused) }
+    }
+
     private func changeRule(unit: RecurrenceUnit, interval: Int) {
-        model.changeRule(templateID, to: RecurrenceRule(unit: unit, interval: interval))
+        Task { await model.changeRule(templateID, to: RecurrenceRule(unit: unit, interval: interval)) }
     }
 
     private func commitTitle() {
-        guard let current = model.template(id: templateID), current.title != title else { return }
-        if !model.rename(templateID, to: title) { title = current.title }
+        guard let current = model.template(id: templateID),
+              shouldCommitTitle(title, over: current.title, auth: auth.state) else { return }
+        Task { if await !model.rename(templateID, to: title) { title = current.title } }
     }
 }
 

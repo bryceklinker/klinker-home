@@ -3,12 +3,14 @@ import SwiftUI
 struct TodoListView: View {
     @Environment(TodoListModel.self) private var model
     @Environment(RecurringTemplatesModel.self) private var templates
+    @Environment(AuthModel.self) private var auth
     @State private var isAdding = false
     @State private var isManaging = false
 
     var body: some View {
         @Bindable var model = model
         @Bindable var templates = templates
+        @Bindable var auth = auth
         NavigationStack {
             list
                 .navigationTitle("Family Sync")
@@ -19,6 +21,7 @@ struct TodoListView: View {
                 .sheet(isPresented: $isAdding) { AddTodoView() }
                 .errorAlert($model.errorMessage)
                 .errorAlert($templates.errorMessage)
+                .errorAlert($auth.verificationError)
         }
     }
 
@@ -27,7 +30,7 @@ struct TodoListView: View {
             TodoRowView(item: item)
                 .swipeActions {
                     if item.kind == .adhoc {
-                        Button("Delete", role: .destructive) { model.delete(item.id) }
+                        Button("Delete", role: .destructive) { Task { await model.delete(item.id) } }
                     }
                 }
         }

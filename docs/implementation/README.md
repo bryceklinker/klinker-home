@@ -11,9 +11,9 @@ the user-facing behavior this doc is satisfying.
 
 | Doc | Covers |
 |---|---|
-| `ios-app-design.md` | iOS project layout, data model, recurrence rollover (configurable interval), local persistence, logout wipe |
+| `ios-app-design.md` | iOS project layout, data model, recurrence rollover (configurable interval), local persistence, sign-in session states, logout wipe |
 | `sync-protocol-design.md` | WebSocket message envelope, merge rule, background wake strategy |
-| `auth-design.md` | Sign in with Apple flow, allowlist pipeline, relay token issuance |
+| `auth-design.md` | Sign in with Apple flow, session expiry and re-verification, allowlist pipeline, relay token issuance, dev-only test sign-in |
 | `backend-relay-design.md` | Relay/auth API component shape on Azure (Container Apps + Web PubSub + Key Vault) |
 | `infrastructure-design.md` | Pulumi IaC design, self-managed state backend, CI integration |
 | `implementation-guidance.md` | Prerequisites, build order, testing strategy, open questions |
@@ -22,3 +22,4 @@ the user-facing behavior this doc is satisfying.
 | `acceptance-testing-design.md` | End-to-end verification that the app and API work together: the multi-peer sync harness, the full UI suite, and the scoped dev-only test-auth bypass for automating Sign-in-with-Apple |
 | `observability-design.md` | OpenTelemetry instrumentation plan (signals, alerting, runtime levers, cost/retention) exported to Azure Monitor |
 | `backend-project-structure.md` | The backend's apps/packages (core/models/api) monorepo layout, the controller pattern for routes, and why |
+| `2026-12-23-ios-sign-in-design.md` | Issue #20 design note: agreed sign-in criteria, intake decisions (no silent refresh, expiry gating, local acceptance backend), the app's authenticator seam and the backend test sign-in endpoint, sign-in UI states |

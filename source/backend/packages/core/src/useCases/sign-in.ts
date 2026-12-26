@@ -1,9 +1,9 @@
 import { verifyAppleIdentityToken } from "../domain/apple-identity-token";
 import { normalizeEmail } from "../domain/email";
-import { buildRelayTokenClaims, signRelayToken } from "../domain/relay-token";
 import type { AllowlistSource } from "../ports/allowlist-source";
 import type { AppleJwksClient } from "../ports/apple-jwks-client";
 import type { SigningKeyProvider } from "../ports/signing-key-provider";
+import { issueRelayToken } from "./issue-relay-token";
 
 export type SignInDependencies = {
   jwksClient: AppleJwksClient;
@@ -33,7 +33,7 @@ export async function signIn(
   const allowed = await deps.allowlistSource.isAllowed(normalizeEmail(claims.email));
   if (!allowed) return { ok: false };
 
-  return issueRelayToken(deps, claims.sub);
+  return issueRelayToken(deps, claims.sub, deps.tokenTtlSeconds);
 }
 
 async function verifyIdentity(deps: SignInDependencies, token: string) {
@@ -44,28 +44,4 @@ async function verifyIdentity(deps: SignInDependencies, token: string) {
     audience: deps.audience,
     now,
   });
-}
-
-async function issueRelayToken(
-  deps: SignInDependencies,
-  sub: string,
-): Promise<SignInResult> {
-  const now = deps.clock?.() ?? new Date();
-  const relayClaims = buildRelayTokenClaims(
-    sub,
-    deps.familyId,
-    now,
-    deps.tokenTtlSeconds,
-  );
-  const relayToken = await signRelayTokenWithProvidedKey(deps, relayClaims);
-  const expiresAt = new Date(relayClaims.exp * 1000).toISOString();
-  return { ok: true, relayToken, expiresAt };
-}
-
-async function signRelayTokenWithProvidedKey(
-  deps: SignInDependencies,
-  relayClaims: Parameters<typeof signRelayToken>[0],
-): Promise<string> {
-  const signingKey = await deps.signingKeyProvider.getSigningKey();
-  return signRelayToken(relayClaims, signingKey);
 }

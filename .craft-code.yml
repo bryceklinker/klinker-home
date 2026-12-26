@@ -37,17 +37,23 @@ commands:
   screenshots:  scripts/verify.sh screenshots   # App Store screenshots -> artifacts/screenshots/*.png
   archive:      scripts/verify.sh archive       # unsigned Release archive (CI proves the shipping config builds)
 
-# Increment 1 is local-only: no backend, so the acceptance suite drives the
-# app on a local simulator. Each test gets a fresh on-disk store via the
-# FAMILYSYNC_STORE_URL launch environment variable, so there is nothing to
-# clean up between runs. Acceptance runs on its own simulator, "FamilySync
+# Until the dev stack exists (#10/#12), acceptance needs the local Bun API:
+# scripts/verify.sh acceptance starts source/backend with test auth enabled
+# (per-run random secrets, FAMILY_ID=acceptance-<run>, a free port), passes
+# its URL and secret to the tests as TEST_RUNNER_FAMILYSYNC_*, stops it on
+# exit, and keeps its log in artifacts/acceptance on failure. No bun locally
+# -> the stage skips loudly; no bun in CI (CI/GITHUB_ACTIONS set) -> it fails. The app drives a local simulator built with the
+# UITest configuration (UITEST_BUILD). Each test gets a fresh on-disk store
+# via the FAMILYSYNC_STORE_URL launch environment variable, and the backend
+# keeps no state, so there is nothing to clean up between runs. Acceptance
+# runs on its own simulator, "FamilySync
 # Acceptance" (created by verify.sh if missing on the newest iOS runtime, or
 # IOS_SIM_RUNTIME), under a per-simulator lock; override with
 # IOS_ACCEPTANCE_DESTINATION. Unit tests/build use "iPhone 17"
 # (IOS_SIM_DESTINATION). Failed runs keep artifacts/acceptance/failed-*.
 # CI: .github/workflows/frontend-ci.yaml.
 acceptance_env:
-  project_name: family-sync-local-sim
+  project_name: family-sync-local-sim   # the per-run FAMILY_ID is acceptance-<run>
   destination:  "FamilySync Acceptance (iPhone 17, newest iOS runtime) -- see scripts/verify.sh"
 
 diagnostics:
