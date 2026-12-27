@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
   "scripts": {
     "test": "bun test",
     "lint": "eslint .",
@@ -12,6 +16,7 @@
   },
   "dependencies": {
     "@azure/web-pubsub": "^1.2.1",
+    "@logtape/logtape": "^2.4.3",
     "cache-manager": "^7.2.9",
     "jose": "^5.9.6",
     "zod": "^4.6.7"

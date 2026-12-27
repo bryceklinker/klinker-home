@@ -1,3 +1,4 @@
+import { FakeLogger } from "@family-sync/core/testing";
 import { Server } from "../src/server";
 import { createTestRelayDependencies } from "./test-relay-dependencies";
 import type { TestRelayDependenciesOverrides } from "./test-relay-dependencies";
@@ -13,7 +14,7 @@ export async function startTestServer(
   overrides: TestRelayDependenciesOverrides = {},
 ): Promise<TestServerHandle> {
   const deps = createTestRelayDependencies(overrides);
-  const server = new Server(deps);
+  const server = new Server(deps, new FakeLogger());
   server.listen(0);
 
   return {
