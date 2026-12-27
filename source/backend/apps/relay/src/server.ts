@@ -1,6 +1,6 @@
 import { Elysia } from "elysia";
 import { createWebPubSubController } from "./controllers/web-pub-sub-controller";
-import type { RelayMessageDependencies } from "@family-sync/core";
+import type { Logger, RelayMessageDependencies } from "@family-sync/core";
 
 function buildElysiaApp(deps: RelayMessageDependencies) {
   return new Elysia().use(createWebPubSubController(deps)).onError(({ code }) => {
@@ -12,14 +12,17 @@ export class Server {
   private readonly elysia: ReturnType<typeof buildElysiaApp>;
   private resolvedPort: number | null = null;
 
-  constructor(deps: RelayMessageDependencies) {
+  constructor(
+    deps: RelayMessageDependencies,
+    private readonly logger: Logger,
+  ) {
     this.elysia = buildElysiaApp(deps);
   }
 
   listen(port: number): void {
     this.elysia.listen({ port }, (server) => {
       this.resolvedPort = requirePort(server);
-      console.log(`relay listening on :${this.resolvedPort}`);
+      this.logger.info("relay listening", { port: this.resolvedPort });
     });
   }
 

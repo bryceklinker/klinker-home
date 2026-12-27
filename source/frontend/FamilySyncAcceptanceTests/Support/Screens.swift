@@ -29,6 +29,7 @@ extension AcceptanceTestCase {
         )
     }
 
+    @discardableResult
     func row(_ title: String) -> XCUIElement {
         waitFor("row.\(title)")
     }
@@ -41,6 +42,7 @@ extension AcceptanceTestCase {
         waitFor("schedule.\(title)")
     }
 
+    @discardableResult
     func templateRow(_ title: String) -> XCUIElement {
         waitFor("templateRow.\(title)")
     }

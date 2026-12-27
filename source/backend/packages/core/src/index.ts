@@ -1,5 +1,10 @@
 export { signIn } from "./useCases/sign-in";
 export type { SignInDependencies, SignInInput, SignInResult } from "./useCases/sign-in";
+export { testSignIn } from "./useCases/test-sign-in";
+export type {
+  TestAuthSignInDependencies,
+  TestSignInInput,
+} from "./useCases/test-sign-in";
 export { createSignInDependencies } from "./useCases/create-sign-in-dependencies";
 export type { SignInConfig } from "./useCases/create-sign-in-dependencies";
 export type { AllowlistSource } from "./ports/allowlist-source";
@@ -17,3 +22,5 @@ export type { RelayRoomPort, RelayEnvelope } from "./ports/relay-room-port";
 export { WebPubSubRoomAdapter } from "./adapters/web-pub-sub-room-adapter";
 export { createRelayDependencies } from "./useCases/create-relay-dependencies";
 export type { RelayConfig } from "./useCases/create-relay-dependencies";
+export type { Logger, LogLevel, LogProperties } from "./ports/logger";
+export { configureConsoleLogging, createConsoleLogger } from "./adapters/console-logger";
