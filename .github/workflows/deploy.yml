@@ -21,11 +21,25 @@
 # category as the AZURE_* OIDC secrets below), are threaded into
 # compute's preview/up via `config-map`. storage needs neither.
 #
-# Every pulumi/actions step below sets `upsert: true`: the azblob backend
-# holds no stack until one is first created there, so the action's
-# default `pulumi stack select` fails on a brand-new backend with "no
-# stack named 'dev' found". `upsert` creates the stack on first use and
-# is a no-op once it already exists -- safe to leave on permanently.
+# Every pulumi preview/up step below runs through the composite action at
+# .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so
+# the install/login/pulumi-run sequence (and its `upsert: true` --
+# creates a stack that doesn't exist yet in the azblob backend, a no-op
+# once it does) lives in one place instead of being repeated per job.
+#
+# PULUMI_CONFIG_PASSPHRASE (new, one-time manual prerequisite): creating
+# a brand-new stack against the azblob backend needs a secrets provider
+# up front -- there's no Pulumi Cloud to broker one. See
+# infrastructure-design.md's "Pulumi stack secrets provider" for the full
+# decision (passphrase-based, one per environment, and why a
+# Key-Vault-backed provider doesn't work here). Set once per environment
+# before its first deploy:
+#   gh secret set PULUMI_CONFIG_PASSPHRASE --env dev
+#   gh secret set PULUMI_CONFIG_PASSPHRASE --env prod
+# Skipping this fails the first `pulumi up` against that environment with
+# Pulumi's own error: "could not create secrets manager for new stack:
+# passphrase must be set with PULUMI_CONFIG_PASSPHRASE or
+# PULUMI_CONFIG_PASSPHRASE_FILE environment variables".
 name: Pulumi Deploy
 
 on:
@@ -134,37 +148,18 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.guard.outputs.programs_exist == 'true'
-        with:
-          node-version-file: .nvmrc
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.guard.outputs.programs_exist == 'true'
-        with:
-          bun-version: latest
-
-      - name: Install Pulumi program dependencies
-        if: steps.guard.outputs.programs_exist == 'true'
-        working-directory: ${{ env.STORAGE_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-
-      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        if: steps.guard.outputs.programs_exist == 'true'
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
       - name: pulumi preview (storage)
         if: steps.guard.outputs.programs_exist == 'true'
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: preview
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
-          upsert: true
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
   storage-up:
     name: pulumi up (storage)
@@ -174,28 +169,17 @@ jobs:
     environment: ${{ inputs.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: latest
-      - name: Install Pulumi program dependencies
-        working-directory: ${{ env.STORAGE_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: pulumi up (storage)
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: up
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
-          upsert: true
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
   compute-preview:
     name: pulumi preview (compute)
@@ -211,31 +195,20 @@ jobs:
     environment: ${{ inputs.stack || 'dev' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: latest
-      - name: Install Pulumi program dependencies
-        working-directory: ${{ env.COMPUTE_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: pulumi preview (compute)
         id: compute_preview
         continue-on-error: true
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: preview
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
-          upsert: true
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           config-map: |
             family-sync-infra-compute:apiImageTag:
               value: ${{ github.sha }}
@@ -261,28 +234,17 @@ jobs:
     environment: ${{ inputs.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: latest
-      - name: Install Pulumi program dependencies
-        working-directory: ${{ env.COMPUTE_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: pulumi up (compute)
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: up
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
-          upsert: true
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           config-map: |
             family-sync-infra-compute:apiImageTag:
               value: ${{ github.sha }}

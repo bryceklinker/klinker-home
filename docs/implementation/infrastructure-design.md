@@ -75,6 +75,44 @@ the main Pulumi program:
   imported into the main Pulumi program's state (`pulumi import`) so it's
   tracked going forward too — not required, but tidy.
 
+## Pulumi stack secrets provider
+Creating a *brand-new* stack against the azblob self-managed backend
+needs an explicit secrets provider up front — there's no Pulumi Cloud to
+broker per-stack secret encryption the way the hosted service does.
+**Decided: passphrase-based** (`PULUMI_CONFIG_PASSPHRASE`), the same
+"accept the simple, low-friction option" pattern already used elsewhere
+in this design (GHCR over ACR, azblob self-managed state over Pulumi
+Cloud itself) — Pulumi derives an encryption key from the passphrase;
+nothing else to provision.
+
+One passphrase **per environment**, not shared across `dev`/`prod` —
+consistent with "Environments"' "no shared mutable infrastructure between
+the two." Stored as a GitHub Environment secret named
+`PULUMI_CONFIG_PASSPHRASE`, scoped per GitHub Environment (`dev`, `prod`)
+exactly like the existing `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/
+`AZURE_SUBSCRIPTION_ID` secrets already are — the same secret *name*, a
+different *value* per environment, so a job's own `environment:` key
+resolves the right passphrase with no branching logic in the workflow. A
+one-time manual prerequisite, same category as those OIDC secrets: a
+human generates a high-entropy random string per environment and sets it
+(`gh secret set PULUMI_CONFIG_PASSPHRASE --env dev`, then again `--env
+prod`) before the first `pulumi up` against that environment. Skipping
+this fails with Pulumi's own error — "could not create secrets manager
+for new stack: passphrase must be set" — on the first deploy to that
+environment, not silently.
+
+**Rejected: a cloud-KMS-backed secrets provider** (`azurekeyvault://`,
+backed by the `storage` stack's own Key Vault). It looks tempting since
+this design already has a Key Vault sitting right there, but it
+reproduces the exact bootstrap chicken-and-egg "The bootstrap
+chicken-and-egg" above describes for the state-backend storage account
+itself: the Key Vault that would hold the encryption key doesn't exist
+until `storage`'s own first successful `pulumi up` — exactly the run
+that's failing to get off the ground without a secrets provider already
+configured. Worth revisiting once `storage` has deployed successfully at
+least once per environment; passphrase is what gets the very first
+deploy unblocked.
+
 ## Pulumi program shape
 **Two Pulumi projects per environment**, not one — split by resource
 lifecycle, the same durable-vs-disposable distinction this design already
