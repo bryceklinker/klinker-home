@@ -1,0 +1,19 @@
+# prod stack: the real family (infrastructure-design.md "Environments").
+# allowTestAuth is deliberately absent/false here -- and even if it were
+# set true, the ALLOW_TEST_AUTH guard (src/allow-test-auth-guard.ts)
+# refuses to honor it on any stack whose name isn't literally "dev".
+#
+# Secrets NOT set here (set once via `pulumi config set --secret <key>
+# --stack prod`, never committed): ghcrPullToken.
+config:
+  family-sync-infra:location: eastus2
+  family-sync-infra:appleAudience: REPLACE_WITH_APPLE_SERVICES_ID
+  family-sync-infra:familyId: family-sync-prod
+  family-sync-infra:imageRepository: bryceklinker/klinker-home
+  family-sync-infra:apiImageTag: latest
+  family-sync-infra:relayImageTag: latest
+  family-sync-infra:ghcrPullUsername: bryceklinker
+  family-sync-infra:allowTestAuth: "false"
+  family-sync-infra:budgetAmountUsd: "5"
+  family-sync-infra:budgetAlertEmails:
+    - bryce.klinker@gmail.com

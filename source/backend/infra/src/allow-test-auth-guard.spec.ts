@@ -16,9 +16,7 @@ describe("resolveTestAuthEnv", () => {
   });
 
   it("refuses when requested on the prod stack", () => {
-    expect(() => resolveTestAuthEnv("prod", true, "a-secret")).toThrow(
-      /dev/i,
-    );
+    expect(() => resolveTestAuthEnv("prod", true, "a-secret")).toThrow(/dev/i);
   });
 
   it("refuses when requested on any stack name other than the literal 'dev'", () => {
