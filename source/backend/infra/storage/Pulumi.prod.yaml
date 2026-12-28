@@ -1,0 +1,5 @@
+config:
+  family-sync-infra-storage:location: eastus2
+  family-sync-infra-storage:budgetAmountUsd: "5"
+  family-sync-infra-storage:budgetAlertEmails:
+    - bryce.klinker@gmail.com
