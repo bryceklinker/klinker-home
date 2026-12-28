@@ -76,32 +76,101 @@ the main Pulumi program:
   tracked going forward too — not required, but tidy.
 
 ## Pulumi program shape
-One Pulumi project/stack per environment (e.g. `dev`, `prod`), written in
-**TypeScript** — matching the auth API's own language (decided by its
-Bun runtime, backend-relay-design.md), so the backend+infra side is one
-toolchain rather than two. Resources it manages (see backend-relay-design.md
-for what each is *for*, and the Always-free-tier table above for the SKU
-each should request):
+**Two Pulumi projects per environment**, not one — split by resource
+lifecycle, the same durable-vs-disposable distinction this design already
+applies resource-by-resource (see the always-free-tier table above),
+promoted to the stack level:
 
-- Resource Group
-- Key Vault (standard SKU — no free SKU exists, see above) + RBAC granting
-  the Container App's managed identity read access to the allowlist secret
-- Azure Web PubSub service, **Free (F1) SKU**, + hub configuration, +
-  a diagnostic-settings resource scoped to `ConnectivityLogs` and
-  metrics only (never a content-capturing category) — see
-  observability-design.md's "Explicit, named boundary on what 'enabling
-  diagnostics' means here" for exactly which categories are safe to turn
-  on and why
-- Container Apps Environment + Container App (the auth API) running the
-  Bun-based image (see "Container image and registry" below),
-  `minReplicas: 0`, with its managed identity wired to Key Vault
-- (Optional) Cosmos DB account, always-free tier, if push-wake device
-  tokens are implemented
-- Log Analytics workspace, `retentionInDays` set explicitly to the short
-  floor from observability-design.md (never left at the provider's own
-  default), + a separate Basic Logs table for verbose/debug-level data +
-  an Azure Cost Management budget alert on the resource group
-- (The bootstrap Storage Account/container, optionally imported per above)
+- **`family-sync-infra-storage`** — the durable, data-holding resources:
+  Resource Group, Key Vault (standard SKU — no free SKU exists, see
+  above) + its secrets, Log Analytics workspace (`retentionInDays` set
+  explicitly to the short floor from observability-design.md, never left
+  at the provider's own default) + a separate Basic Logs table for
+  verbose/debug-level data, and an Azure Cost Management budget alert on
+  the resource group.
+- **`family-sync-infra-compute`** — the runtime resources: Azure Web
+  PubSub service (**Free (F1) SKU** + hub configuration + a
+  diagnostic-settings resource scoped to `ConnectivityLogs` and metrics
+  only, never a content-capturing category — see observability-design.md's
+  "Explicit, named boundary on what 'enabling diagnostics' means here") —
+  stateless by design (sync-protocol-design.md's no-persistence
+  guarantee), so it sits with compute, not storage; the Container Apps
+  Environment and both Container Apps (auth API and relay, see
+  backend-relay-design.md), each `minReplicas: 0` with a managed
+  identity; and the Key Vault RBAC role assignments granting those
+  identities read access to the specific secrets they need — the
+  assignments live in `compute` because they're driven by compute's own
+  identities, even though the vault they grant access to lives in
+  `storage`.
+
+Both projects are TypeScript (matching the auth API's own language,
+decided by its Bun runtime, backend-relay-design.md), and **dev**/**prod**
+each get their own full pair of stacks — four stacks total, no resource or
+state shared across environments, consistent with "Environments" below.
+
+(Optional, still not built: a Cosmos DB account, always-free tier, if
+push-wake device tokens are implemented — storage, by the same reasoning
+as Key Vault.)
+
+(The bootstrap Storage Account/container, optionally imported per above,
+is its own concern — not managed by either `storage` or `compute`.)
+
+### Crossing the storage/compute boundary: by name, never by state
+`compute` never reads `storage`'s Pulumi state — no `pulumi.StackReference`,
+no cross-stack outputs. The two projects are coupled only through a
+**shared naming authority**: one small, pure, directly-unit-tested module
+(`ResourceNamer`) that both programs import and call independently with
+the same `(environment, layer, resourceKind)` inputs, deterministically
+producing the identical Azure resource name on both sides with zero
+runtime coupling between the two stacks.
+
+Where `compute` needs more than the bare name — the Key Vault's URI to
+build a Container App secret's `keyVaultUrl`, the Log Analytics
+workspace's `customerId`/shared key for the Container Apps Environment's
+log configuration, or either resource's ARM id for an RBAC scope or a
+diagnostic-settings `workspaceId` — it resolves that by calling Azure's
+own read-only "get an existing resource by name" data sources
+(`azure-native.keyvault.getVault`,
+`azure-native.operationalinsights.getWorkspace`/`getWorkspaceSharedKeys`),
+passing the same `ResourceNamer`-computed name. This is a live read
+against Azure itself, gated by the compute identity's own Azure RBAC —
+not a read of `storage`'s Pulumi state, and not something that can drift
+out of sync with it.
+
+**Why this instead of `StackReference`:** `compute`'s preview/up never
+needs `storage`'s Pulumi backend to be reachable, only for the real Azure
+resources to already exist — a materially different (and smaller) failure
+surface than a cross-stack output reference, which can fail on a missing
+stack, an unpublished output, or an output whose shape changed upstream.
+If `compute` is ever deployed against an environment where `storage`
+hasn't been deployed yet, the failure is a plain "resource not found"
+from the Azure data-source call — clear enough on its own that CI doesn't
+need to pre-flight-check for it, though the deploy workflow still
+sequences `storage`'s `up` ahead of `compute`'s for the ordinary case
+where both change together in one dispatch.
+
+### Resource naming
+Every resource name is generated by one shared, directly-unit-tested
+naming module (`ResourceNamer`) rather than built ad hoc per file, and
+follows the Cloud Adoption Framework's [recommended Azure resource
+abbreviations](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations):
+`rg` (resource group), `kv` (key vault), `log` (Log Analytics workspace),
+`wps` (Web PubSub), `cae` (Container Apps environment), `ca` (Container
+App) — composed as `<abbreviation>-familysync-<env>` (container apps add
+a workload qualifier: `ca-familysync-api-<env>` /
+`ca-familysync-relay-<env>`). The Cost Management budget alert has no CAF
+entry; `budget` extends the convention consistently. This is also *how*
+`storage` and `compute` agree on a resource's name without sharing
+Pulumi state — see "Crossing the storage/compute boundary" below.
+
+### State management
+Both `storage` and `compute` log in to the **same** per-environment
+self-managed Azure Storage Account (`stfspulumidev`/`stfspulumiprod`,
+"The backend-storage decision" above) — one Pulumi backend can and does
+hold state for multiple projects side by side, distinguished by project
+name. This is an existing-mechanism side effect, not a new resource: the
+bootstrap script already creates one storage account per environment, and
+nothing about the storage/compute split changes that.
 
 ## Container image and registry
 See `container-image-security.md` for the non-negotiable build/runtime
@@ -187,10 +256,11 @@ Two separate deploy concerns, two workflows:
 ## Environments
 A `dev` stack (own Key Vault/Web PubSub instance, own allowlist entries —
 e.g. just the admin's own device for testing) and a `prod` stack (the real
-family) are two separate Pulumi stacks against the same program, exactly
-the kind of separation Pulumi stacks exist for. Promote a change by
-running it through `dev` first, then `prod` — no shared mutable
-infrastructure between the two. Open question: confirm at implementation
+family) are two separate Pulumi stacks against each of the two programs
+above ("Pulumi program shape"), exactly the kind of separation Pulumi
+stacks exist for. Promote a change by running it through `dev` first,
+then `prod` — no shared mutable infrastructure between the two. Open
+question: confirm at implementation
 time whether Azure Web PubSub's Free (F1) grant is available per-resource
 (so `dev` and `prod` can each have their own free instance) or scoped some
 other way — see implementation-guidance.md.

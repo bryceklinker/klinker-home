@@ -1,19 +1,17 @@
-# Read-only `pulumi preview` on every PR touching the Pulumi program, so
-# a reviewer can see the actual infrastructure diff on the PR itself --
-# never `pulumi up`. This is additional scope beyond issue #10's literal
-# text (see the PR that introduced this file for why), added on request
-# once the program existed to preview.
+# Read-only `pulumi preview` -- storage, then compute -- on every PR
+# touching either Pulumi program, so a reviewer sees the actual
+# infrastructure diff on the PR itself. Never `pulumi up`.
 #
 # Deliberately separate from deploy.yml: that workflow is manual-only
-# (`workflow_dispatch`) by design (pulumi-deploy-workflow-design.md) and
-# also runs the idempotent-but-mutating state-backend bootstrap
-# (scripts/bootstrap-pulumi-state.sh) before every invocation. This
-# workflow is triggered automatically by a PR, not a human, so it never
-# runs anything that mutates real Azure resources -- it assumes the `dev`
-# stack's state backend (storage account `stfspulumidev`) already exists
-# from a prior manual deploy.yml run, and fails loudly on login if it
-# doesn't, rather than silently provisioning cloud resources as a side
-# effect of opening a PR.
+# (`workflow_dispatch`) and also runs the idempotent-but-mutating
+# state-backend bootstrap before every invocation. This workflow is
+# triggered automatically by a PR, not a human, so it never runs
+# anything that mutates real Azure resources -- it assumes the `dev`
+# stack's state backend (storage account `stfspulumidev`) and storage's
+# real resources already exist from a prior manual deploy.yml run.
+# compute's preview resolves storage's resources by name via live Azure
+# lookups (never Pulumi state), so if storage was never deployed,
+# compute's preview fails with a plain Azure "resource not found" error.
 name: Pulumi PR Preview
 
 on:
@@ -27,51 +25,86 @@ permissions:
   pull-requests: write
 
 jobs:
-  preview:
-    name: pulumi preview (dev)
+  storage-preview:
+    name: pulumi preview (storage, dev)
     runs-on: ubuntu-latest
     environment: dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-
       - name: Install Pulumi program dependencies
-        working-directory: source/backend/infra
+        working-directory: source/backend/infra/storage
         run: bun install --frozen-lockfile
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: pulumi preview (storage)
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          command: preview
+          stack-name: dev
+          work-dir: source/backend/infra/storage
+          cloud-url: azblob://pulumi-state?storage_account=stfspulumidev
+          comment-on-pr: true
 
-      - name: Azure login (OIDC)
-        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+  compute-preview:
+    name: pulumi preview (compute, dev)
+    needs: storage-preview
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - name: Install Pulumi program dependencies
+        working-directory: source/backend/infra/compute
+        run: bun install --frozen-lockfile
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: pulumi preview
+      - name: pulumi preview (compute)
+        id: compute_preview
+        continue-on-error: true
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
         with:
           command: preview
           stack-name: dev
-          work-dir: source/backend/infra
+          work-dir: source/backend/infra/compute
           cloud-url: azblob://pulumi-state?storage_account=stfspulumidev
           comment-on-pr: true
           # Shows what the api/relay Container Apps' image tags *would*
-          # be at this PR's head commit -- no image is actually built or
-          # pushed by this workflow, and preview never needs the image to
-          # exist or be pullable to diff the property.
+          # be at this PR's head commit -- no image is built or pushed
+          # by this workflow, and preview never needs the image to exist
+          # or be pullable to diff the property. `ghcrPullToken` is
+          # marked secret, which Pulumi redacts in its own diff/comment
+          # output.
           config-map: |
-            family-sync-infra:apiImageTag:
+            family-sync-infra-compute:apiImageTag:
               value: ${{ github.event.pull_request.head.sha }}
               secret: false
-            family-sync-infra:relayImageTag:
+            family-sync-infra-compute:relayImageTag:
               value: ${{ github.event.pull_request.head.sha }}
               secret: false
-            family-sync-infra:ghcrPullToken:
+            family-sync-infra-compute:ghcrPullToken:
               value: ${{ secrets.GHCR_PULL_TOKEN }}
               secret: true
+
+      - name: Explain a likely cause if compute preview failed
+        if: steps.compute_preview.outcome == 'failure'
+        run: |
+          echo "::error::compute's preview failed. The most common cause: the storage stack's real resources don't exist yet in the 'dev' environment (a human needs to dispatch deploy.yml with action=up once). compute resolves storage's Resource Group/Key Vault/Log Analytics workspace by name via live Azure lookups, not Pulumi state." >&2
+          exit 1

@@ -51,7 +51,10 @@ function mockCallResultFor(args: pulumi.runtime.MockCallArgs): Record<string, un
         tenantId: "mock-tenant-id",
       };
     case "azure-native:webpubsub:listWebPubSubKeys":
-      return { primaryConnectionString: "Endpoint=https://mock.webpubsub.azure.com;AccessKey=mock;" };
+      return {
+        primaryConnectionString:
+          "Endpoint=https://mock.webpubsub.azure.com;AccessKey=mock;",
+      };
     case "azure-native:operationalinsights:getWorkspaceSharedKeys":
       return { primarySharedKey: "mock-shared-key" };
     case "azure-native:keyvault:getVault":
