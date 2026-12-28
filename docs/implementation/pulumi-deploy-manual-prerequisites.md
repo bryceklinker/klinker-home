@@ -52,25 +52,18 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
       `dev` and `prod` environments. No further action needed here.
 
 ## 4. Apple Developer configuration
-`appleAudience` in both `source/backend/infra/compute/Pulumi.dev.yaml` and
-`Pulumi.prod.yaml` is currently the literal placeholder
-`REPLACE_WITH_APPLE_SERVICES_ID` — Pulumi will happily apply this value,
-but the real auth API will then reject every real sign-in, since Apple's
-identity token's `aud` claim will never match a placeholder string.
-
-- [ ] Confirm (or register) the iOS app's **Bundle Identifier** in the
-      Apple Developer portal, with the **Sign in with Apple** capability
-      enabled for it.
-- [ ] **Important naming note:** despite the config key being named
-      `appleAudience` (and the placeholder saying "Services ID"), this app
-      only ever does the **native** Sign in with Apple flow (no web/JS
-      flow) — per `auth-design.md`, a native identity token's `aud` claim
-      is the app's **Bundle ID**, not a separate web Services ID. Set
-      `appleAudience` to the exact Bundle ID registered above, matching the
-      iOS Xcode project's own bundle identifier.
-- [ ] Update both `Pulumi.dev.yaml` and `Pulumi.prod.yaml` with the real
-      value (these are plain, non-secret config — commit the change
-      normally, no `gh secret set` needed for this one).
+- [x] `appleAudience` is now set to the real value, `com.klinker.familysync`
+      (the `FamilySync` target's `PRODUCT_BUNDLE_IDENTIFIER` in
+      `source/frontend/project.yml`), in both
+      `source/backend/infra/compute/Pulumi.dev.yaml` and `Pulumi.prod.yaml`.
+      This app only ever does the **native** Sign in with Apple flow (no
+      web/JS flow), so per `auth-design.md` the identity token's `aud`
+      claim is the app's Bundle ID, not a separate web Services ID —
+      confirmed that's what's set here.
+- [ ] Still outstanding: confirm (or register) `com.klinker.familysync` in
+      the Apple Developer portal with the **Sign in with Apple** capability
+      enabled for it. This is the one piece that requires an actual Apple
+      Developer account action, not just a config value.
 
 ## 5. `prod` environment protection
 - [x] Already configured: the `prod` GitHub Environment has a
