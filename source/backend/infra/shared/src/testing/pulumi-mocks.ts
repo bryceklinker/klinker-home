@@ -6,7 +6,6 @@ export interface RecordedResource {
   readonly inputs: Record<string, unknown>;
 }
 
-/** Resolves a Pulumi Output in a test -- mirrors the pattern from Pulumi's own unit-testing docs. */
 export function promiseOf<T>(output: pulumi.Output<T>): Promise<T> {
   return new Promise((resolve) => {
     output.apply(resolve);
@@ -52,27 +51,28 @@ function mockCallResultFor(args: pulumi.runtime.MockCallArgs): Record<string, un
         tenantId: "mock-tenant-id",
       };
     case "azure-native:webpubsub:listWebPubSubKeys":
-      return {
-        primaryConnectionString:
-          "Endpoint=https://mock.webpubsub.azure.com;AccessKey=mock;",
-      };
+      return { primaryConnectionString: "Endpoint=https://mock.webpubsub.azure.com;AccessKey=mock;" };
     case "azure-native:operationalinsights:getWorkspaceSharedKeys":
       return { primarySharedKey: "mock-shared-key" };
+    case "azure-native:keyvault:getVault":
+      return {
+        id: `/subscriptions/mock-subscription-id/resourceGroups/mock-rg/providers/Microsoft.KeyVault/vaults/${args.inputs.vaultName}`,
+        properties: { vaultUri: `https://${args.inputs.vaultName}.vault.azure.net/` },
+      };
+    case "azure-native:operationalinsights:getWorkspace":
+      return {
+        id: `/subscriptions/mock-subscription-id/resourceGroups/mock-rg/providers/Microsoft.OperationalInsights/workspaces/${args.inputs.workspaceName}`,
+        customerId: "mock-customer-id",
+      };
     default:
       return {};
   }
 }
 
-/**
- * Configures Pulumi's own mocking runtime (`pulumi.runtime.setMocks`) so the
- * real resource declarations in src/*.ts run through an in-process mock
- * engine instead of real Azure -- no network, no credentials -- and
- * records every resource's fully-resolved inputs so tests can assert on
- * them directly.
- */
 export async function setupPulumiMocks(
   stack: string,
   config: Record<string, string> = {},
+  project = "family-sync-infra",
 ): Promise<RecordedResource[]> {
   const recorded: RecordedResource[] = [];
   pulumi.runtime.setAllConfig(config);
@@ -86,7 +86,7 @@ export async function setupPulumiMocks(
         return mockCallResultFor(args);
       },
     },
-    "family-sync-infra",
+    project,
     stack,
     false,
   );

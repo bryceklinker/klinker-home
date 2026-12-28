@@ -1,5 +1,0 @@
-name: family-sync-infra
-runtime: nodejs
-description: >-
-  Key Vault + Web PubSub + Container Apps (auth API + relay) for the
-  FamilySync backend. See docs/implementation/infrastructure-design.md.

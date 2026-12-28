@@ -2,7 +2,7 @@
   "name": "family-sync-backend",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*", "infra"],
+  "workspaces": ["apps/*", "packages/*", "infra/*"],
   "scripts": {
     "lint": "bun run --filter '*' lint",
     "format:check": "bun run --filter '*' format:check",
