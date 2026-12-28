@@ -7,10 +7,20 @@
 # and docs/implementation/infrastructure-design.md's "CI integration"
 # section.
 #
-# The Pulumi program itself (issue #10) doesn't exist in this repo yet --
-# the pulumi-preview/pulumi-up jobs below explicitly detect that and skip
-# their pulumi steps (never silently) until source/backend/infra/Pulumi.yaml
-# lands.
+# The pulumi-preview/pulumi-up jobs below still check that
+# source/backend/infra/Pulumi.yaml exists before running any pulumi
+# command, and skip (never silently) if it doesn't -- defensive against
+# this file ever moving or being reverted, not because the program is
+# still missing (issue #10, this PR, is what adds it).
+#
+# Backend image build+push to ghcr.io: scoped to this issue (#10), not
+# #11/#12, per pulumi-deploy-workflow-design.md's "Scope decision" --
+# the Container App resource needs the image tag threaded into Pulumi
+# config, so the two land together. The resulting tag (the commit SHA)
+# is passed into the pulumi-preview/pulumi-up steps' `config-map` input,
+# along with the GHCR pull token the Container Apps need at runtime
+# (a repo secret, `GHCR_PULL_TOKEN` -- a one-time manual prerequisite,
+# same category as the AZURE_* OIDC secrets below).
 name: Pulumi Deploy
 
 on:
@@ -34,8 +44,57 @@ permissions:
 env:
   PULUMI_PROGRAM_DIR: source/backend/infra
   STACK: ${{ inputs.stack || 'dev' }}
+  GHCR_IMAGE_BASE: ghcr.io/${{ github.repository }}
 
 jobs:
+  build-api-image:
+    name: Build & push auth API image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source/backend
+          file: source/backend/apps/api/Dockerfile
+          push: true
+          tags: ${{ env.GHCR_IMAGE_BASE }}/auth-api:${{ github.sha }}
+
+  build-relay-image:
+    name: Build & push relay image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source/backend
+          file: source/backend/apps/relay/Dockerfile
+          push: true
+          tags: ${{ env.GHCR_IMAGE_BASE }}/relay:${{ github.sha }}
+
   bootstrap:
     name: Bootstrap state backend
     runs-on: ubuntu-latest
@@ -57,7 +116,7 @@ jobs:
 
   pulumi-preview:
     name: pulumi preview
-    needs: bootstrap
+    needs: [bootstrap, build-api-image, build-relay-image]
     runs-on: ubuntu-latest
     environment: ${{ inputs.stack || 'dev' }}
     outputs:
@@ -72,10 +131,10 @@ jobs:
             echo "program_exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "program_exists=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No Pulumi program found at ${PULUMI_PROGRAM_DIR}/Pulumi.yaml (issue #10 not yet merged) -- bootstrap-only run, skipping preview." >&2
+            echo "::warning::No Pulumi program found at ${PULUMI_PROGRAM_DIR}/Pulumi.yaml -- bootstrap-only run, skipping preview." >&2
             {
               echo "### Pulumi Deploy"
-              echo "Bootstrap succeeded. No Pulumi program at \`${PULUMI_PROGRAM_DIR}/Pulumi.yaml\` yet (issue #10) -- preview/up skipped."
+              echo "Bootstrap succeeded. No Pulumi program at \`${PULUMI_PROGRAM_DIR}/Pulumi.yaml\` -- preview/up skipped."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -110,6 +169,16 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.PULUMI_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          config-map: |
+            family-sync-infra:apiImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra:relayImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true
 
   pulumi-up:
     name: pulumi up
@@ -146,3 +215,13 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.PULUMI_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          config-map: |
+            family-sync-infra:apiImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra:relayImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true

@@ -1,0 +1,77 @@
+# Read-only `pulumi preview` on every PR touching the Pulumi program, so
+# a reviewer can see the actual infrastructure diff on the PR itself --
+# never `pulumi up`. This is additional scope beyond issue #10's literal
+# text (see the PR that introduced this file for why), added on request
+# once the program existed to preview.
+#
+# Deliberately separate from deploy.yml: that workflow is manual-only
+# (`workflow_dispatch`) by design (pulumi-deploy-workflow-design.md) and
+# also runs the idempotent-but-mutating state-backend bootstrap
+# (scripts/bootstrap-pulumi-state.sh) before every invocation. This
+# workflow is triggered automatically by a PR, not a human, so it never
+# runs anything that mutates real Azure resources -- it assumes the `dev`
+# stack's state backend (storage account `stfspulumidev`) already exists
+# from a prior manual deploy.yml run, and fails loudly on login if it
+# doesn't, rather than silently provisioning cloud resources as a side
+# effect of opening a PR.
+name: Pulumi PR Preview
+
+on:
+  pull_request:
+    paths:
+      - source/backend/infra/**
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  preview:
+    name: pulumi preview (dev)
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install Pulumi program dependencies
+        working-directory: source/backend/infra
+        run: bun install --frozen-lockfile
+
+      - name: Azure login (OIDC)
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: pulumi preview
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          command: preview
+          stack-name: dev
+          work-dir: source/backend/infra
+          cloud-url: azblob://pulumi-state?storage_account=stfspulumidev
+          comment-on-pr: true
+          # Shows what the api/relay Container Apps' image tags *would*
+          # be at this PR's head commit -- no image is actually built or
+          # pushed by this workflow, and preview never needs the image to
+          # exist or be pullable to diff the property.
+          config-map: |
+            family-sync-infra:apiImageTag:
+              value: ${{ github.event.pull_request.head.sha }}
+              secret: false
+            family-sync-infra:relayImageTag:
+              value: ${{ github.event.pull_request.head.sha }}
+              secret: false
+            family-sync-infra:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true
