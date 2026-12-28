@@ -1,0 +1,7 @@
+name: family-sync-infra-compute
+runtime: nodejs
+description: >-
+  Runtime FamilySync backend resources: Web PubSub, Container Apps
+  Environment, the api/relay Container Apps, and the Key Vault RBAC
+  grants they need. Looks up storage's resources by name only -- see
+  docs/implementation/infrastructure-design.md.
