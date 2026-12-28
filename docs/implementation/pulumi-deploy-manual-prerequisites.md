@@ -48,19 +48,8 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
       stacks, you'll need to set (and this time keep) your own value, then
       update the GitHub secret to match.
 
-Still needed:
-- [ ] **`GHCR_PULL_TOKEN`** (both `dev` and `prod` environments) — a GitHub
-      Personal Access Token scoped to `read:packages`, so the deployed
-      Container Apps can pull the `auth-api`/`relay` images from
-      `ghcr.io`. Create one at
-      <https://github.com/settings/tokens> (classic, `read:packages` scope
-      is sufficient — no other scopes needed), then:
-      ```
-      gh secret set GHCR_PULL_TOKEN --env dev
-      gh secret set GHCR_PULL_TOKEN --env prod
-      ```
-      Without this, `compute`'s Container Apps will be created but unable
-      to actually pull their images at runtime.
+- [x] **`GHCR_PULL_TOKEN`** — confirmed set via `gh secret list`, both
+      `dev` and `prod` environments. No further action needed here.
 
 ## 4. Apple Developer configuration
 `appleAudience` in both `source/backend/infra/compute/Pulumi.dev.yaml` and
