@@ -2,7 +2,7 @@
   "name": "@family-sync/infra-shared",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "type": "commonjs",
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
