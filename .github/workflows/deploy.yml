@@ -20,6 +20,12 @@
 # scoped to read:packages -- a one-time manual prerequisite, same
 # category as the AZURE_* OIDC secrets below), are threaded into
 # compute's preview/up via `config-map`. storage needs neither.
+#
+# Every pulumi/actions step below sets `upsert: true`: the azblob backend
+# holds no stack until one is first created there, so the action's
+# default `pulumi stack select` fails on a brand-new backend with "no
+# stack named 'dev' found". `upsert` creates the stack on first use and
+# is a no-op once it already exists -- safe to leave on permanently.
 name: Pulumi Deploy
 
 on:
@@ -158,6 +164,7 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          upsert: true
 
   storage-up:
     name: pulumi up (storage)
@@ -188,6 +195,7 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          upsert: true
 
   compute-preview:
     name: pulumi preview (compute)
@@ -227,6 +235,7 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          upsert: true
           config-map: |
             family-sync-infra-compute:apiImageTag:
               value: ${{ github.sha }}
@@ -273,6 +282,7 @@ jobs:
           stack-name: ${{ env.STACK }}
           work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
           cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          upsert: true
           config-map: |
             family-sync-infra-compute:apiImageTag:
               value: ${{ github.sha }}

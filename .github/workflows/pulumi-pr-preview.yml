@@ -12,6 +12,10 @@
 # compute's preview resolves storage's resources by name via live Azure
 # lookups (never Pulumi state), so if storage was never deployed,
 # compute's preview fails with a plain Azure "resource not found" error.
+#
+# Both pulumi/actions steps set `upsert: true` -- see deploy.yml's header
+# comment for why (the azblob backend holds no stack until one is first
+# created there; `upsert` creates it on first use and no-ops afterward).
 name: Pulumi PR Preview
 
 on:
@@ -52,6 +56,7 @@ jobs:
           stack-name: dev
           work-dir: source/backend/infra/storage
           cloud-url: azblob://pulumi-state?storage_account=stfspulumidev
+          upsert: true
           comment-on-pr: true
 
   compute-preview:
@@ -85,6 +90,7 @@ jobs:
           stack-name: dev
           work-dir: source/backend/infra/compute
           cloud-url: azblob://pulumi-state?storage_account=stfspulumidev
+          upsert: true
           comment-on-pr: true
           # Shows what the api/relay Container Apps' image tags *would*
           # be at this PR's head commit -- no image is built or pushed
