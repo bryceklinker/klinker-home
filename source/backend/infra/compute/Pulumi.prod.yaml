@@ -1,5 +1,5 @@
 config:
-  family-sync-infra-compute:appleAudience: REPLACE_WITH_APPLE_SERVICES_ID
+  family-sync-infra-compute:appleAudience: com.klinker.familysync
   family-sync-infra-compute:familyId: family-sync-prod
   family-sync-infra-compute:imageRepository: bryceklinker/klinker-home
   family-sync-infra-compute:apiImageTag: latest
