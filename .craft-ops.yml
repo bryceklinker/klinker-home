@@ -1,0 +1,53 @@
+# Conventions for the craft-ops plugin's skills (cicd-pipeline-design,
+# pipeline-authoring, infrastructure-design, etc.) to read instead of
+# guessing. Self-contained -- never references craft-code's .craft-code.yml.
+# See docs/implementation/infrastructure-design.md and
+# implementation-guidance.md for the human-readable design these point at.
+
+stack: [pulumi]  # TypeScript Pulumi program (issue #10, not yet written) --
+                  # see docs/implementation/infrastructure-design.md
+
+git:
+  main_branch: main
+
+# Only two stacks exist for this project: dev (the admin's own device,
+# testing) and prod (the real family) -- see infrastructure-design.md's
+# "Environments" section. No staging tier.
+environments:
+  order: [dev, prod]
+
+cloud:
+  provider: azure
+  iac_tool: pulumi
+  iac_commands:
+    plan:  pulumi preview
+    apply: pulumi up
+
+cicd:
+  system: github-actions
+  artifact_registry: ghcr.io   # backend image pushed here, not ACR -- no
+                                 # always-free ACR SKU; see
+                                 # infrastructure-design.md "Container image
+                                 # and registry"
+  artifact_identity: image-tag
+
+# deployment: omitted -- no deployment/rollout tool exists yet (Container
+# Apps revisions are Pulumi-managed directly; no separate rollout step has
+# been designed). Add this section if/when deployment-design.md lands.
+
+# observability: omitted -- Azure Monitor/OpenTelemetry instrumentation
+# (observability-design.md) is designed but not yet implemented as code.
+# Add this section once dashboards/alerts actually exist to point at.
+
+secrets:
+  manager: azure-key-vault   # allowlist secret; Azure resource access itself
+                              # is OIDC workload identity federation
+                              # (azure/login), never a stored long-lived
+                              # secret -- see infrastructure-design.md's
+                              # "CI integration" section
+
+paths:
+  pipelines:      docs/implementation
+  infrastructure: docs/implementation
+  deployments:    docs/implementation
+  observability:  docs/implementation

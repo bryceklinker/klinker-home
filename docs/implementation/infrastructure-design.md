@@ -51,16 +51,26 @@ third-party Pulumi Cloud dependency.
 ## The bootstrap chicken-and-egg
 Pulumi needs a storage location to log in to *before* it can manage
 anything else — but that storage account/container is itself
-infrastructure. Resolve this with a tiny one-time bootstrap step that is
-**not** part of the main Pulumi program:
-- A short manual step (or a minimal separate script, implementer's call —
-  not designed in depth here since it only ever runs once) creates just
-  the storage account/container, using the Azure CLI directly
-  (`az storage account create ...`) or the portal.
-- After that one-time bootstrap, every subsequent `pulumi login
-  azblob://...` + `pulumi up` run (manually, or from CI) manages
-  everything else — the Container App, Web PubSub hub config, Key Vault,
-  and so on from backend-relay-design.md.
+infrastructure. **Decided:** this is not a manual one-off step a human
+has to remember to run once per environment — it's an **idempotent step
+inside the CI/CD pipeline itself**, specifically the first job of the
+deploy workflow below (`.github/workflows/deploy.yml`), separate from
+the main Pulumi program:
+- `scripts/bootstrap-pulumi-state.sh` runs `az group create`, `az storage
+  account create`, `az storage container create` — each a no-op if the
+  resource already exists — to guarantee the resource group, storage
+  account, and blob container the state backend needs exist, using the
+  same OIDC authentication as the rest of the workflow (see "CI
+  integration" below).
+- Because this runs on every deploy-workflow invocation rather than once
+  by hand, it's **self-healing**: a deleted or recreated state storage
+  account repairs itself on the next pipeline run instead of failing with
+  an opaque Pulumi backend error that only a human who remembers the
+  original one-off step would know how to fix.
+- After bootstrap confirms the backend exists, the same workflow's
+  subsequent jobs run `pulumi login azblob://...` + `pulumi preview`/`up`
+  to manage everything else — the Container App, Web PubSub hub config,
+  Key Vault, and so on from backend-relay-design.md.
 - Optionally, once bootstrapped, the storage account can itself be
   imported into the main Pulumi program's state (`pulumi import`) so it's
   tracked going forward too — not required, but tidy.
@@ -130,24 +140,49 @@ lint/test across both the iOS and backend stacks via the single
 `scripts/verify.sh` command) is a separate, cross-stack concern — see
 implementation-guidance.md's "Verification" section.
 
-Two separate deploy concerns, two workflows (design only — not written
-here):
+Two separate deploy concerns, two workflows:
 
 1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS`
    GitHub secret (a flat newline-separated list of allowed emails) and
    writes it into Key Vault, independent of infra changes. Triggered
-   manually (`workflow_dispatch`) whenever membership changes.
-2. **Infra deploy** — on changes to the auth API code or the Pulumi
-   program: build the Bun image and push it to `ghcr.io` (using the
-   workflow's own `GITHUB_TOKEN`, no extra credential needed for a same-repo
-   registry push), then `pulumi preview` on pull requests (so a plan is
-   visible before merge) and `pulumi up` on merge to the base branch. Pulumi
-   itself needs two kinds of Azure access, both via **OIDC workload
-   identity federation** (`azure/login` with a federated credential tied to
-   this GitHub repo/workflow) rather than a long-lived Azure secret stored
-   in GitHub:
+   manually (`workflow_dispatch`) whenever membership changes. Design
+   only — not written as part of this PR.
+2. **Infra deploy** (`.github/workflows/deploy.yml`, built in the same PR
+   as issues #11+#12 — see
+   `pulumi-deploy-workflow-design.md` for the full pipeline design) —
+   three jobs: an idempotent state-backend bootstrap (see "The bootstrap
+   chicken-and-egg" above) first, then `pulumi preview`, then a gated
+   `pulumi up`. **Manual-only**: the workflow's sole trigger is
+   `workflow_dispatch` (choosing stack `dev`/`prod` and `preview`/`up`)
+   — there is no automatic `push`-to-`main` trigger, so every run
+   including bootstrap and `preview` is kicked off on demand by a human,
+   never as a side effect of a commit landing on `main`. `pulumi up`
+   against `prod` additionally sits behind a GitHub Environment
+   (`prod`) with a required-reviewer protection rule — a one-time manual
+   repo-configuration prerequisite (Settings → Environments), not
+   something a workflow file can itself declare. Pulumi itself needs two
+   kinds of Azure access, both via **OIDC workload identity federation**
+   (`azure/login` with a federated credential tied to this GitHub repo/
+   workflow and, per environment, its GitHub Environment name) rather
+   than a long-lived Azure secret stored in GitHub:
    - Credentials to **log in to the state backend** (the storage account).
    - Credentials to **manage the actual resources** the stack declares.
+
+   **Scope note:** building the Bun image and pushing it to `ghcr.io` is
+   *not* part of this workflow, despite being bundled with "infra deploy"
+   above — it's deferred to whichever PR implements the Pulumi program
+   itself (the Container App resource needs the image tag threaded into
+   Pulumi config, so the two are easier to get right together once that
+   program exists; building an image with nothing yet consuming its tag
+   is dead work today).
+
+   **Toolchain note:** Pulumi's `nodejs` language host runs the
+   TypeScript program via a real Node.js process, not `bun` — even though
+   `bun` is this repo's package manager for installing dependencies and
+   running scripts. The deploy workflow provisions Node via
+   `actions/setup-node` reading a repo-root `.nvmrc` (pinned to the
+   current Active LTS release), so the Node version executing the Pulumi
+   program in CI stays in sync with local development.
 
 ## Environments
 A `dev` stack (own Key Vault/Web PubSub instance, own allowlist entries —
