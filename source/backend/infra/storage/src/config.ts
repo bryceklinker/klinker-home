@@ -38,6 +38,6 @@ export function decodeBase64AllowedEmails(
   base64Value: pulumi.Output<string> | undefined,
 ): pulumi.Output<string> {
   return (base64Value ?? pulumi.output("")).apply((value) =>
-    value ? Buffer.from(value, "base64").toString("utf-8") : "",
+    Buffer.from(value, "base64").toString("utf-8"),
   );
 }
