@@ -135,3 +135,41 @@ final class RecurringTemplateRecord {
         }
     }
 }
+
+@Model
+final class KnownMemberRecord {
+    @Attribute(.unique) var sub: String
+    var displayName: String
+    var avatarImageData: Data?
+    var updatedAt: Date
+    var isSelf: Bool
+    var isCustomAvatar: Bool
+
+    init(_ member: KnownMember) {
+        sub = member.sub
+        displayName = member.displayName
+        avatarImageData = member.avatarImageData
+        updatedAt = member.updatedAt
+        isSelf = member.isSelf
+        isCustomAvatar = member.isCustomAvatar
+    }
+
+    func update(from member: KnownMember) {
+        displayName = member.displayName
+        avatarImageData = member.avatarImageData
+        updatedAt = member.updatedAt
+        isSelf = member.isSelf
+        isCustomAvatar = member.isCustomAvatar
+    }
+
+    var domain: KnownMember {
+        KnownMember(
+            sub: sub,
+            displayName: displayName,
+            avatarImageData: avatarImageData,
+            updatedAt: updatedAt,
+            isSelf: isSelf,
+            isCustomAvatar: isCustomAvatar
+        )
+    }
+}

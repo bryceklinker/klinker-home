@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @MainActor
-final class SwiftDataTodoStore: TodoStore {
+final class SwiftDataTodoStore: TodoStore, KnownMemberStore {
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
 
@@ -20,7 +20,10 @@ final class SwiftDataTodoStore: TodoStore {
     }
 
     private static func container(_ configuration: ModelConfiguration) throws -> ModelContainer {
-        try ModelContainer(for: TodoItemRecord.self, RecurringTemplateRecord.self, configurations: configuration)
+        try ModelContainer(
+            for: TodoItemRecord.self, RecurringTemplateRecord.self, KnownMemberRecord.self,
+            configurations: configuration
+        )
     }
 
     func items() throws -> [TodoItem] {
@@ -49,11 +52,26 @@ final class SwiftDataTodoStore: TodoStore {
         try context.save()
     }
 
+    func member(sub: String) throws -> KnownMember? {
+        try memberRecord(sub: sub)?.domain
+    }
+
+    func upsert(_ member: KnownMember) throws {
+        let record = try memberRecord(sub: member.sub) ?? KnownMemberRecord(member)
+        record.update(from: member)
+        context.insert(record)
+        try context.save()
+    }
+
     private func itemRecord(id: UUID) throws -> TodoItemRecord? {
         try context.fetch(FetchDescriptor<TodoItemRecord>(predicate: #Predicate { $0.id == id })).first
     }
 
     private func templateRecord(id: UUID) throws -> RecurringTemplateRecord? {
         try context.fetch(FetchDescriptor<RecurringTemplateRecord>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    private func memberRecord(sub: String) throws -> KnownMemberRecord? {
+        try context.fetch(FetchDescriptor<KnownMemberRecord>(predicate: #Predicate { $0.sub == sub })).first
     }
 }
