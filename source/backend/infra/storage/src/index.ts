@@ -21,6 +21,7 @@ const keyVault = createKeyVault({
   resourceGroup,
   location: settings.location,
   tenantId,
+  allowedEmails: settings.allowedEmails,
 });
 createBudgetAlert({
   namer,
