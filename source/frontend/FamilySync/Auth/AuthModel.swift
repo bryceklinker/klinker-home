@@ -25,20 +25,28 @@ enum AuthState: Equatable {
 final class AuthModel {
     private let authenticator: any Authenticator
     private let store: KeychainSessionStore
+    private let members: any KnownMemberStore
     private let now: () -> Date
     private(set) var state = AuthState.signedOut(message: nil)
     private(set) var isAuthenticating = false
     var verificationError: String?
     private var inFlightVerification: Task<Bool, Never>?
 
-    init(authenticator: any Authenticator, store: KeychainSessionStore, now: @escaping () -> Date) {
+    init(
+        authenticator: any Authenticator,
+        store: KeychainSessionStore,
+        members: any KnownMemberStore,
+        now: @escaping () -> Date
+    ) {
         self.authenticator = authenticator
         self.store = store
+        self.members = members
         self.now = now
     }
 
     func checkSession() {
         guard let session = store.load() else { return state = .signedOut(message: nil) }
+        adoptAsSelf(session)
         state = session.isExpired(at: now()) ? .needsVerification(message: nil) : .signedIn
     }
 
@@ -89,10 +97,34 @@ final class AuthModel {
     private func persisted(_ session: AuthSession) -> AuthOutcome {
         do {
             try store.save(session)
+            adoptAsSelf(session)
             return .signedIn(session)
         } catch {
             return .unreachable
         }
+    }
+
+    /// The Keychain keeps the session, so a failed cache write is retried at the next launch.
+    private func adoptAsSelf(_ session: AuthSession) {
+        cacheOwnName(from: session)
+        try? members.markSelf(sub: session.sub)
+    }
+
+    private func cacheOwnName(from session: AuthSession) {
+        guard let name = session.displayName, isUncached(sub: session.sub) else { return }
+        try? members.upsert(KnownMember(
+            sub: session.sub,
+            displayName: name,
+            avatarImageData: nil,
+            updatedAt: now(),
+            isSelf: true,
+            isCustomAvatar: false
+        ))
+    }
+
+    /// A failed read counts as cached, so an entry that may exist is never overwritten.
+    private func isUncached(sub: String) -> Bool {
+        do { return try members.member(sub: sub) == nil } catch { return false }
     }
 
     private func signOutRejected() {

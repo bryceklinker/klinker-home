@@ -58,7 +58,7 @@ func makeContext(
 }
 
 @MainActor
-final class FailingStore: TodoStore {
+final class FailingStore: TodoStore, KnownMemberStore {
     struct Failure: Error {}
 
     func items() throws -> [TodoItem] { throw Failure() }
@@ -66,6 +66,10 @@ final class FailingStore: TodoStore {
     func item(id _: UUID) throws -> TodoItem? { throw Failure() }
     func upsert(_: TodoItem) throws { throw Failure() }
     func upsert(_: RecurringTemplate) throws { throw Failure() }
+    func members() throws -> [KnownMember] { throw Failure() }
+    func member(sub _: String) throws -> KnownMember? { throw Failure() }
+    func upsert(_: KnownMember) throws { throw Failure() }
+    func markSelf(sub _: String) throws { throw Failure() }
 }
 
 @MainActor
@@ -105,4 +109,11 @@ final class PendingVerifier {
         waiters.forEach { $0.resume(returning: true) }
         waiters = []
     }
+}
+
+func withTemporaryStoreURL(_ body: (URL) throws -> Void) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try body(directory.appendingPathComponent("store.sqlite"))
 }

@@ -57,9 +57,14 @@ token still gates the person, not just the network:
 **Name capture.** On the first authorization, Apple shares the person's
 name with the client once per Apple ID + app. The client saves it in the
 Keychain session record against the `sub`, and a later sign-in without a
-name does not overwrite it. It stays there until the profile cache (#15) takes
-it over (see "Member profile resolution" below). Dropping it before #15
-lands would lose it forever.
+name does not overwrite it. Whenever the app holds a session with a name
+(at launch, or after a sign-in succeeds) and the known-member profile cache
+has no entry for that `sub`, the name is copied into the cache as the
+person's own entry. An existing entry is never overwritten, because it may
+be newer (recovered from a peer, or carrying a custom picture). The Keychain
+keeps its copy: it is the only source of a name Apple won't send again, and
+keeping it means a failed cache write is retried at the next launch. The
+logout wipe (#21) and the reinstall wipe (#37) decide when it goes.
 
 **Considered and rejected:**
 - *A backend refresh token (`/auth/refresh`).* It would allow truly silent
@@ -178,8 +183,9 @@ fully in keeping with "the cloud never holds family content":
 - On a user's first-ever Sign in with Apple on their device, the client
   captures the name Apple shares on first sign-in (only given this once,
   ever, per Apple ID + app) and persists it **locally** alongside
-  their own `sub` (in the Keychain session record until the profile cache,
-  #15, takes it over — see "Session expiry and re-verification" above).
+  their own `sub`: in the Keychain session record, copied into the
+  known-member profile cache as their own entry when the cache doesn't have
+  one yet (see "Session expiry and re-verification" above).
   If this device is a *returning* sign-in after a
   logout (so Apple won't share the name again), the name is instead
   recovered from a peer — see sync-protocol-design.md's "Recovering your
