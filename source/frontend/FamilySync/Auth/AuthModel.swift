@@ -119,7 +119,7 @@ final class AuthModel {
 
     /// A failed read counts as cached, so an entry that may exist is never overwritten.
     private func isUncached(sub: String) -> Bool {
-        (try? members.member(sub: sub)) == .some(nil)
+        do { return try members.member(sub: sub) == nil } catch { return false }
     }
 
     private func signOutRejected() {

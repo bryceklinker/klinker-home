@@ -37,3 +37,7 @@ The Keychain keeps its copy of the name. The logout wipe (#21) and the reinstall
    Files: `Auth/AuthModel.swift`, `FamilySyncApp.swift`, `FamilySyncTests/Auth/AuthModelTests.swift`, `FamilySyncTests/Support/Fixtures.swift`, plus the three name-capture passages in `auth-design.md` and `2026-12-23-ios-sign-in-design.md`.
 
 Increments 1 and 2 edit the same files, so they run one after the other.
+
+## Known gaps, with owners
+
+- **App wiring.** No unit test proves that the app hands its on-disk store to the sign-in flow, and no UI reads the cache yet. The first UI that shows your own name (#14) must include an end-to-end check that your name appears after sign-in and at launch.

@@ -294,3 +294,19 @@ func givenStoredSessionWithNameAndEmptyCache_whenCheckingSessionAtLaunch_thenOwn
     #expect(harness.model.state == .signedIn)
     #expect(harness.store.load()?.displayName == "Bryce")
 }
+
+@MainActor
+private final class UnreadableMemberStore: KnownMemberStore {
+    let written = try? SwiftDataTodoStore.inMemory()
+
+    func members() throws -> [KnownMember] { throw FailingStore.Failure() }
+    func member(sub _: String) throws -> KnownMember? { throw FailingStore.Failure() }
+    func upsert(_ member: KnownMember) throws { try written?.upsert(member) }
+}
+
+@MainActor @Test func givenCacheReadsFail_whenSignInSucceedsWithName_thenNothingIsWritten() async throws {
+    let members = UnreadableMemberStore()
+    let harness = try Harness(.signedIn(session(name: "Bryce")), members: members)
+    await harness.model.signIn()
+    #expect(try #require(members.written).members().isEmpty)
+}
