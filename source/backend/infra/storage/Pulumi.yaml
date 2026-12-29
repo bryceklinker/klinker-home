@@ -1,0 +1,6 @@
+name: family-sync-infra-storage
+runtime: nodejs
+description: >-
+  Durable FamilySync backend resources: Resource Group, Key Vault, Log
+  Analytics workspace, Cost Management budget alert. See
+  docs/implementation/infrastructure-design.md.

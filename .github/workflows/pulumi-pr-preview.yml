@@ -1,0 +1,105 @@
+# Read-only `pulumi preview` -- storage, then compute -- on every PR
+# touching either Pulumi program, so a reviewer sees the actual
+# infrastructure diff on the PR itself. Never `pulumi up`.
+#
+# Deliberately separate from deploy.yml: that workflow is manual-only
+# (`workflow_dispatch`) and also runs the idempotent-but-mutating
+# state-backend bootstrap before every invocation. This workflow is
+# triggered automatically by a PR, not a human, so it never runs
+# anything that mutates real Azure resources -- it assumes the `dev`
+# stack's state backend (storage account `stfspulumidev`) and storage's
+# real resources already exist from a prior manual deploy.yml run.
+# compute's preview resolves storage's resources by name via live Azure
+# lookups (never Pulumi state), so if storage was never deployed,
+# compute's preview fails with a plain Azure "resource not found" error.
+#
+# Both pulumi-preview steps below run through the composite action at
+# .github/actions/pulumi-stack-op, shared with deploy.yml, so the
+# install/login/pulumi-run sequence (including `upsert: true`) lives in
+# one place instead of being repeated per workflow.
+#
+# PULUMI_CONFIG_PASSPHRASE (new, one-time manual prerequisite): creating
+# a brand-new stack against the azblob backend needs a secrets provider
+# up front -- there's no Pulumi Cloud to broker one. See
+# infrastructure-design.md's "Pulumi stack secrets provider" for the full
+# decision. Set once for `dev` (the only stack this workflow ever runs
+# against) before this workflow's first run:
+#   gh secret set PULUMI_CONFIG_PASSPHRASE --env dev
+# Skipping this fails `pulumi preview` with Pulumi's own error: "could
+# not create secrets manager for new stack: passphrase must be set".
+name: Pulumi PR Preview
+
+on:
+  pull_request:
+    paths:
+      - source/backend/infra/**
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  storage-preview:
+    name: pulumi preview (storage, dev)
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: pulumi preview (storage)
+        uses: ./.github/actions/pulumi-stack-op
+        with:
+          command: preview
+          stack-name: dev
+          work-dir: source/backend/infra/storage
+          storage-account: stfspulumidev
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          comment-on-pr: "true"
+
+  compute-preview:
+    name: pulumi preview (compute, dev)
+    needs: storage-preview
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: pulumi preview (compute)
+        id: compute_preview
+        continue-on-error: true
+        uses: ./.github/actions/pulumi-stack-op
+        with:
+          command: preview
+          stack-name: dev
+          work-dir: source/backend/infra/compute
+          storage-account: stfspulumidev
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          comment-on-pr: "true"
+          # Shows what the api/relay Container Apps' image tags *would*
+          # be at this PR's head commit -- no image is built or pushed
+          # by this workflow, and preview never needs the image to exist
+          # or be pullable to diff the property. `ghcrPullToken` is
+          # marked secret, which Pulumi redacts in its own diff/comment
+          # output.
+          config-map: |
+            family-sync-infra-compute:apiImageTag:
+              value: ${{ github.event.pull_request.head.sha }}
+              secret: false
+            family-sync-infra-compute:relayImageTag:
+              value: ${{ github.event.pull_request.head.sha }}
+              secret: false
+            family-sync-infra-compute:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true
+
+      - name: Explain a likely cause if compute preview failed
+        if: steps.compute_preview.outcome == 'failure'
+        run: |
+          echo "::error::compute's preview failed. The most common cause: the storage stack's real resources don't exist yet in the 'dev' environment (a human needs to dispatch deploy.yml with action=up once). compute resolves storage's Resource Group/Key Vault/Log Analytics workspace by name via live Azure lookups, not Pulumi state." >&2
+          exit 1

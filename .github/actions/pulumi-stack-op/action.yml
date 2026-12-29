@@ -1,0 +1,76 @@
+# Shared by deploy.yml and pulumi-pr-preview.yml: both call this for
+# every pulumi preview/up step (storage and compute, both workflows)
+# instead of repeating the install/login/pulumi-run sequence six times.
+# The calling job must `actions/checkout` before invoking this -- a
+# composite action runs in the already-checked-out workspace, it doesn't
+# check out the repo itself.
+name: Pulumi stack operation
+description: >-
+  Installs dependencies, logs in to Azure via OIDC, and runs one
+  `pulumi preview`/`up` against a FamilySync Pulumi program (storage or
+  compute) on the azblob self-managed state backend.
+
+inputs:
+  command:
+    description: preview or up
+    required: true
+  stack-name:
+    description: Pulumi stack name (dev or prod)
+    required: true
+  work-dir:
+    description: Path to the Pulumi program (.../infra/storage or .../infra/compute)
+    required: true
+  storage-account:
+    description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
+    required: true
+  config-map:
+    description: Pulumi config-map YAML blob; omit for storage, which needs no extra config
+    required: false
+    default: ""
+  comment-on-pr:
+    description: Whether pulumi/actions should post/update a PR comment with the result
+    required: false
+    default: "false"
+  pulumi-config-passphrase:
+    description: This stack's PULUMI_CONFIG_PASSPHRASE secret value (see infrastructure-design.md's "Pulumi stack secrets provider")
+    required: true
+  azure-client-id:
+    required: true
+  azure-tenant-id:
+    required: true
+  azure-subscription-id:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: latest
+
+    - name: Install Pulumi program dependencies
+      shell: bash
+      working-directory: ${{ inputs.work-dir }}
+      run: bun install --frozen-lockfile
+
+    - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      with:
+        client-id: ${{ inputs.azure-client-id }}
+        tenant-id: ${{ inputs.azure-tenant-id }}
+        subscription-id: ${{ inputs.azure-subscription-id }}
+
+    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+      env:
+        PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
+      with:
+        command: ${{ inputs.command }}
+        stack-name: ${{ inputs.stack-name }}
+        work-dir: ${{ inputs.work-dir }}
+        cloud-url: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
+        upsert: true
+        config-map: ${{ inputs.config-map }}
+        comment-on-pr: ${{ inputs.comment-on-pr }}

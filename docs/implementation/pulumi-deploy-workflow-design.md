@@ -49,6 +49,12 @@ issue #10 lands at a different path, this workflow's `PULUMI_PROGRAM_DIR`
 will need a one-line update — called out explicitly in the PR description
 as a soft dependency.
 
+**Update:** issue #10 landed as *two* programs, not one —
+`source/backend/infra/storage/` and `source/backend/infra/compute/` (see
+infrastructure-design.md's "Pulumi program shape") — so this workflow's
+single `PULUMI_PROGRAM_DIR` became two, with `storage`'s preview/up
+sequenced ahead of `compute`'s.
+
 ## Node.js runtime for the Pulumi CLI
 
 Pulumi's `nodejs` language host (the standard runtime for a TypeScript

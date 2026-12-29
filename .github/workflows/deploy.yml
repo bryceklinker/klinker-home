@@ -1,16 +1,45 @@
 # Bootstraps the Pulumi self-managed state backend (issue #11) and runs
-# pulumi preview/up against the Pulumi program (issue #12), via Azure OIDC
-# workload identity federation -- no stored Azure secrets. Separate from
-# backend-ci.yml/frontend-ci.yaml because this workflow touches real Azure
-# resources and needs its own gating. See
-# docs/implementation/pulumi-deploy-workflow-design.md for the full design
-# and docs/implementation/infrastructure-design.md's "CI integration"
-# section.
+# pulumi preview/up against the two Pulumi programs -- storage, then
+# compute (issue #10, issue #12) -- via Azure OIDC workload identity
+# federation, no stored Azure secrets. See
+# docs/implementation/pulumi-deploy-workflow-design.md and
+# docs/implementation/infrastructure-design.md's "Pulumi program shape".
 #
-# The Pulumi program itself (issue #10) doesn't exist in this repo yet --
-# the pulumi-preview/pulumi-up jobs below explicitly detect that and skip
-# their pulumi steps (never silently) until source/backend/infra/Pulumi.yaml
-# lands.
+# storage and compute are deployed in that order: compute resolves
+# storage's resources by name via live Azure lookups (never Pulumi
+# state), so storage's real resources have to exist in Azure before
+# compute's preview/up can succeed. If storage has never been deployed to
+# an environment at all, compute's preview/up fails with a plain Azure
+# "resource not found" error -- the annotation step after each compute
+# pulumi step explains this directly rather than leaving a cryptic
+# failure.
+#
+# Backend image build+push to ghcr.io (issue #10's scope, not #11/#12 --
+# pulumi-deploy-workflow-design.md's "Scope decision"): the resulting tag
+# (the commit SHA) and a repo secret, GHCR_PULL_TOKEN (a GitHub PAT
+# scoped to read:packages -- a one-time manual prerequisite, same
+# category as the AZURE_* OIDC secrets below), are threaded into
+# compute's preview/up via `config-map`. storage needs neither.
+#
+# Every pulumi preview/up step below runs through the composite action at
+# .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so
+# the install/login/pulumi-run sequence (and its `upsert: true` --
+# creates a stack that doesn't exist yet in the azblob backend, a no-op
+# once it does) lives in one place instead of being repeated per job.
+#
+# PULUMI_CONFIG_PASSPHRASE (new, one-time manual prerequisite): creating
+# a brand-new stack against the azblob backend needs a secrets provider
+# up front -- there's no Pulumi Cloud to broker one. See
+# infrastructure-design.md's "Pulumi stack secrets provider" for the full
+# decision (passphrase-based, one per environment, and why a
+# Key-Vault-backed provider doesn't work here). Set once per environment
+# before its first deploy:
+#   gh secret set PULUMI_CONFIG_PASSPHRASE --env dev
+#   gh secret set PULUMI_CONFIG_PASSPHRASE --env prod
+# Skipping this fails the first `pulumi up` against that environment with
+# Pulumi's own error: "could not create secrets manager for new stack:
+# passphrase must be set with PULUMI_CONFIG_PASSPHRASE or
+# PULUMI_CONFIG_PASSPHRASE_FILE environment variables".
 name: Pulumi Deploy
 
 on:
@@ -32,117 +61,197 @@ permissions:
   id-token: write
 
 env:
-  PULUMI_PROGRAM_DIR: source/backend/infra
+  STORAGE_PROGRAM_DIR: source/backend/infra/storage
+  COMPUTE_PROGRAM_DIR: source/backend/infra/compute
   STACK: ${{ inputs.stack || 'dev' }}
+  GHCR_IMAGE_BASE: ghcr.io/${{ github.repository }}
 
 jobs:
+  build-api-image:
+    name: Build & push auth API image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source/backend
+          file: source/backend/apps/api/Dockerfile
+          push: true
+          tags: ${{ env.GHCR_IMAGE_BASE }}/auth-api:${{ github.sha }}
+
+  build-relay-image:
+    name: Build & push relay image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source/backend
+          file: source/backend/apps/relay/Dockerfile
+          push: true
+          tags: ${{ env.GHCR_IMAGE_BASE }}/relay:${{ github.sha }}
+
   bootstrap:
     name: Bootstrap state backend
     runs-on: ubuntu-latest
     environment: ${{ inputs.stack || 'dev' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Azure login (OIDC)
-        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: scripts/bootstrap-pulumi-state.sh
-        env:
+      - env:
           STACK: ${{ env.STACK }}
         run: scripts/bootstrap-pulumi-state.sh
 
-  pulumi-preview:
-    name: pulumi preview
+  storage-preview:
+    name: pulumi preview (storage)
     needs: bootstrap
     runs-on: ubuntu-latest
     environment: ${{ inputs.stack || 'dev' }}
     outputs:
-      program_exists: ${{ steps.guard.outputs.program_exists }}
+      programs_exist: ${{ steps.guard.outputs.programs_exist }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check Pulumi program exists
+      - name: Check both Pulumi programs exist
         id: guard
         run: |
-          if [[ -f "${PULUMI_PROGRAM_DIR}/Pulumi.yaml" ]]; then
-            echo "program_exists=true" >> "$GITHUB_OUTPUT"
+          if [[ -f "${STORAGE_PROGRAM_DIR}/Pulumi.yaml" && -f "${COMPUTE_PROGRAM_DIR}/Pulumi.yaml" ]]; then
+            echo "programs_exist=true" >> "$GITHUB_OUTPUT"
           else
-            echo "program_exists=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No Pulumi program found at ${PULUMI_PROGRAM_DIR}/Pulumi.yaml (issue #10 not yet merged) -- bootstrap-only run, skipping preview." >&2
+            echo "programs_exist=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Missing Pulumi.yaml under ${STORAGE_PROGRAM_DIR} or ${COMPUTE_PROGRAM_DIR} -- bootstrap-only run, skipping preview/up." >&2
             {
               echo "### Pulumi Deploy"
-              echo "Bootstrap succeeded. No Pulumi program at \`${PULUMI_PROGRAM_DIR}/Pulumi.yaml\` yet (issue #10) -- preview/up skipped."
+              echo "Bootstrap succeeded. One or both Pulumi programs are missing -- preview/up skipped."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.guard.outputs.program_exists == 'true'
-        with:
-          node-version-file: .nvmrc
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.guard.outputs.program_exists == 'true'
-        with:
-          bun-version: latest
-
-      - name: Install Pulumi program dependencies
-        if: steps.guard.outputs.program_exists == 'true'
-        working-directory: ${{ env.PULUMI_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-
-      - name: Azure login (OIDC)
-        if: steps.guard.outputs.program_exists == 'true'
-        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: pulumi preview
-        if: steps.guard.outputs.program_exists == 'true'
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+      - name: pulumi preview (storage)
+        if: steps.guard.outputs.programs_exist == 'true'
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: preview
           stack-name: ${{ env.STACK }}
-          work-dir: ${{ env.PULUMI_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-  pulumi-up:
-    name: pulumi up
-    needs: pulumi-preview
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'up' && needs.pulumi-preview.outputs.program_exists == 'true'
+  storage-up:
+    name: pulumi up (storage)
+    needs: storage-preview
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'up' && needs.storage-preview.outputs.programs_exist == 'true'
     runs-on: ubuntu-latest
     environment: ${{ inputs.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: latest
-
-      - name: Install Pulumi program dependencies
-        working-directory: ${{ env.PULUMI_PROGRAM_DIR }}
-        run: bun install --frozen-lockfile
-
-      - name: Azure login (OIDC)
-        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: pulumi up
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+      - name: pulumi up (storage)
+        uses: ./.github/actions/pulumi-stack-op
         with:
           command: up
           stack-name: ${{ env.STACK }}
-          work-dir: ${{ env.PULUMI_PROGRAM_DIR }}
-          cloud-url: azblob://pulumi-state?storage_account=stfspulumi${{ env.STACK }}
+          work-dir: ${{ env.STORAGE_PROGRAM_DIR }}
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  compute-preview:
+    name: pulumi preview (compute)
+    needs: [storage-preview, storage-up, build-api-image, build-relay-image]
+    if: |
+      always() &&
+      needs.storage-preview.result == 'success' &&
+      needs.storage-preview.outputs.programs_exist == 'true' &&
+      (needs.storage-up.result == 'success' || needs.storage-up.result == 'skipped') &&
+      needs.build-api-image.result == 'success' &&
+      needs.build-relay-image.result == 'success'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.stack || 'dev' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: pulumi preview (compute)
+        id: compute_preview
+        continue-on-error: true
+        uses: ./.github/actions/pulumi-stack-op
+        with:
+          command: preview
+          stack-name: ${{ env.STACK }}
+          work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          config-map: |
+            family-sync-infra-compute:apiImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra-compute:relayImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra-compute:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true
+
+      - name: Explain a likely cause if compute preview failed
+        if: steps.compute_preview.outcome == 'failure'
+        run: |
+          echo "::error::compute's preview failed. The most common cause: the storage stack for the '${STACK}' environment has never been deployed. compute resolves storage's Resource Group/Key Vault/Log Analytics workspace by name via live Azure lookups, not Pulumi state -- those real resources have to exist first. Dispatch this workflow once with action=up to deploy storage, then retry." >&2
+          exit 1
+
+  compute-up:
+    name: pulumi up (compute)
+    needs: [compute-preview, storage-up]
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'up' && needs.compute-preview.result == 'success'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.stack }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: pulumi up (compute)
+        uses: ./.github/actions/pulumi-stack-op
+        with:
+          command: up
+          stack-name: ${{ env.STACK }}
+          work-dir: ${{ env.COMPUTE_PROGRAM_DIR }}
+          storage-account: stfspulumi${{ env.STACK }}
+          pulumi-config-passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          config-map: |
+            family-sync-infra-compute:apiImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra-compute:relayImageTag:
+              value: ${{ github.sha }}
+              secret: false
+            family-sync-infra-compute:ghcrPullToken:
+              value: ${{ secrets.GHCR_PULL_TOKEN }}
+              secret: true

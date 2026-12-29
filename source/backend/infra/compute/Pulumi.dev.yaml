@@ -1,0 +1,8 @@
+config:
+  family-sync-infra-compute:appleAudience: com.klinker.familysync
+  family-sync-infra-compute:familyId: family-sync-dev
+  family-sync-infra-compute:imageRepository: bryceklinker/klinker-home
+  family-sync-infra-compute:apiImageTag: latest
+  family-sync-infra-compute:relayImageTag: latest
+  family-sync-infra-compute:ghcrPullUsername: bryceklinker
+  family-sync-infra-compute:allowTestAuth: "true"
