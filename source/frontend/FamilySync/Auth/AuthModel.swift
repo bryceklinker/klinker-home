@@ -106,7 +106,7 @@ final class AuthModel {
 
     /// The Keychain keeps the name, so a failed cache write is retried at the next launch.
     private func cacheOwnName(from session: AuthSession) {
-        guard let name = session.displayName, (try? members.member(sub: session.sub)) == .some(nil) else { return }
+        guard let name = session.displayName, isUncached(sub: session.sub) else { return }
         try? members.upsert(KnownMember(
             sub: session.sub,
             displayName: name,
@@ -115,6 +115,11 @@ final class AuthModel {
             isSelf: true,
             isCustomAvatar: false
         ))
+    }
+
+    /// A failed read counts as cached, so an entry that may exist is never overwritten.
+    private func isUncached(sub: String) -> Bool {
+        (try? members.member(sub: sub)) == .some(nil)
     }
 
     private func signOutRejected() {
