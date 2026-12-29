@@ -52,6 +52,10 @@ final class SwiftDataTodoStore: TodoStore, KnownMemberStore {
         try context.save()
     }
 
+    func members() throws -> [KnownMember] {
+        try context.fetch(FetchDescriptor<KnownMemberRecord>()).map(\.domain)
+    }
+
     func member(sub: String) throws -> KnownMember? {
         try memberRecord(sub: sub)?.domain
     }
