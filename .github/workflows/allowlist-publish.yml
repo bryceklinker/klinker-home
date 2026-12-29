@@ -11,10 +11,20 @@
 # AZURE_KEYVAULT_NAME, the target Key Vault's name. The vault itself is
 # Pulumi-managed (source/backend/infra/storage) with a deterministic name
 # (ResourceNamer produces "kv-familysync-<stack>"), but that naming logic
-# lives in TypeScript -- this workflow reads it from a secret instead of
-# re-deriving it in YAML, so the two never drift apart. Whoever configures
-# the Environment secrets once the vault exists (issue #10/#12) should set
-# AZURE_KEYVAULT_NAME to that vault's actual name per environment.
+# lives in TypeScript -- this workflow reads the name from a secret instead
+# of re-deriving it in YAML, so the naming convention isn't duplicated in a
+# second language. Whoever configures the Environment secrets once the
+# vault exists (issue #10/#12) should set AZURE_KEYVAULT_NAME to that
+# vault's actual name per environment.
+#
+# Also requires an Azure RBAC grant this workflow cannot set up for itself:
+# the vault has enableRbacAuthorization: true (key-vault.ts), so writing a
+# secret is a *data-plane* operation -- the Contributor role the OIDC
+# principal already holds for deploy.yml (pulumi-deploy-manual-prerequisites.md
+# #2) is management-plane only and does NOT grant it. See that checklist's
+# "Allowlist-publish workflow -- GitHub secrets and Key Vault data-plane
+# RBAC" section for the one-time grant needed per environment before this
+# workflow can succeed.
 name: Allowlist Publish
 
 on:

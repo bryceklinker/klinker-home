@@ -263,10 +263,16 @@ Two separate deploy concerns, two workflows:
    plus one more per-environment secret this workflow introduces,
    `AZURE_KEYVAULT_NAME` — the target vault's name, read as a secret
    rather than re-deriving `ResourceNamer`'s `kv-familysync-<stack>`
-   pattern in YAML, so the two naming sources never drift apart. Still
-   needs its Environment secrets configured (`AZURE_KEYVAULT_NAME` set to
-   each stack's actual vault name) now that the vault exists
-   (source/backend/infra/storage, issues #10/#12).
+   pattern in YAML, so the naming convention isn't re-encoded in a second
+   language. Still needs its Environment secrets configured
+   (`AZURE_KEYVAULT_NAME` set to each stack's actual vault name) now that
+   the vault exists (source/backend/infra/storage, issues #10/#12) — plus
+   a Key Vault data-plane RBAC grant the OIDC principal doesn't have yet,
+   since the vault's `enableRbacAuthorization: true` means the
+   management-plane Contributor role it holds for infra deploy doesn't
+   cover data-plane secret writes; see
+   `pulumi-deploy-manual-prerequisites.md`'s "Allowlist-publish workflow"
+   section for the one-time grant needed per environment.
 2. **Infra deploy** (`.github/workflows/deploy.yml`, built in the same PR
    as issues #11+#12 — see
    `pulumi-deploy-workflow-design.md` for the full pipeline design) —
