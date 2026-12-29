@@ -111,10 +111,3 @@ private func writeTodosOnlyStore(at url: URL, item: TodoItem) throws {
     container.mainContext.insert(TodoItemRecord(item))
     try container.mainContext.save()
 }
-
-private func withTemporaryStoreURL(_ body: (URL) throws -> Void) throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try body(directory.appendingPathComponent("store.sqlite"))
-}
