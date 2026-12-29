@@ -249,11 +249,24 @@ implementation-guidance.md's "Verification" section.
 
 Two separate deploy concerns, two workflows:
 
-1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS`
-   GitHub secret (a flat newline-separated list of allowed emails) and
-   writes it into Key Vault, independent of infra changes. Triggered
-   manually (`workflow_dispatch`) whenever membership changes. Design
-   only — not written as part of this PR.
+1. **Allowlist publish** (`.github/workflows/allowlist-publish.yml`,
+   auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS` GitHub secret (a
+   flat newline-separated list of allowed emails) and writes it into Key
+   Vault via `az keyvault secret set --name allowed-emails`, independent
+   of infra changes. Triggered manually (`workflow_dispatch`, choosing
+   stack `dev`/`prod`, default `dev`) whenever membership changes — same
+   manual-only convention as the infra-deploy workflow below, with
+   `environment: ${{ inputs.stack }}` so `prod`'s required-reviewer
+   protection rule applies here too. Authenticates via the same OIDC
+   workload identity federation as infra deploy (`azure/login` +
+   `secrets.AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`),
+   plus one more per-environment secret this workflow introduces,
+   `AZURE_KEYVAULT_NAME` — the target vault's name, read as a secret
+   rather than re-deriving `ResourceNamer`'s `kv-familysync-<stack>`
+   pattern in YAML, so the two naming sources never drift apart. Still
+   needs its Environment secrets configured (`AZURE_KEYVAULT_NAME` set to
+   each stack's actual vault name) now that the vault exists
+   (source/backend/infra/storage, issues #10/#12).
 2. **Infra deploy** (`.github/workflows/deploy.yml`, built in the same PR
    as issues #11+#12 — see
    `pulumi-deploy-workflow-design.md` for the full pipeline design) —
