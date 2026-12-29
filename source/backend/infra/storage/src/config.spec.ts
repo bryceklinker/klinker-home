@@ -8,9 +8,7 @@ describe("decodeBase64AllowedEmails", () => {
     const original = "mom@icloud.com\ndad@example.com";
     const encoded = Buffer.from(original, "utf-8").toString("base64");
 
-    const result = await promiseOf(
-      decodeBase64AllowedEmails(pulumi.output(encoded)),
-    );
+    const result = await promiseOf(decodeBase64AllowedEmails(pulumi.output(encoded)));
 
     expect(result).toBe(original);
   });

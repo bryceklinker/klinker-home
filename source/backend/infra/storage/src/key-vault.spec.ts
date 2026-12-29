@@ -59,9 +59,9 @@ describe("createKeyVault", () => {
     const devSecret = dev.recorded.find(
       (r) => r.type === "azure-native:keyvault:Secret" && r.name === "allowed-emails",
     );
-    expect(
-      (devSecret?.inputs.properties as { value: string } | undefined)?.value,
-    ).toBe(ALLOWED_EMAILS);
+    expect((devSecret?.inputs.properties as { value: string } | undefined)?.value).toBe(
+      ALLOWED_EMAILS,
+    );
 
     const prod = await buildStorageFixture("prod");
     const prodResult = createKeyVault({
@@ -73,8 +73,8 @@ describe("createKeyVault", () => {
     const prodSecret = prod.recorded.find(
       (r) => r.type === "azure-native:keyvault:Secret" && r.name === "allowed-emails",
     );
-    expect(
-      (prodSecret?.inputs.properties as { value: string } | undefined)?.value,
-    ).toBe(ALLOWED_EMAILS);
+    expect((prodSecret?.inputs.properties as { value: string } | undefined)?.value).toBe(
+      ALLOWED_EMAILS,
+    );
   });
 });
