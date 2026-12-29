@@ -12,10 +12,12 @@ Store and look up, plus moving the name Apple shares on first sign-in from the K
 6. Given a member saved to an on-disk store, when the store is reopened at the same location, then the member is still there.
 7. Given an on-disk store written before this change (todos and templates only), when it's opened with the new member table, then its todos and templates still load and the member list is empty.
 8. Given a sign-in succeeds with a session that has a name and no cache entry exists for that sub, then the cache holds your own entry: that sub and name, no avatar, isSelf true, isCustomAvatar false, updatedAt = sign-in time.
-9. Given a cache entry for that sub already exists, when a sign-in succeeds, then the entry is unchanged.
+9. Given a cache entry for that sub already exists, when a sign-in succeeds, then the entry is unchanged apart from `isSelf` (criterion 14).
 10. Given a stored session (valid or expired) with a name from before this change and an empty cache, when the app checks the session at launch, then your own entry is created.
 11. Given the session has no name, when a sign-in succeeds or the app launches, then no entry is created.
 12. Given the cache write fails, when a sign-in succeeds, then you're still signed in and the name is still in the Keychain.
+13. Given cached entries where another sub is marked self, when a sign-in succeeds or a stored session is checked at launch (with or without a name), then only the session's sub is marked self.
+14. Given the session's sub has an entry marked not-self (e.g. from a peer), when a sign-in succeeds, then it becomes self and its name, avatar, updatedAt and isCustomAvatar are unchanged. `isSelf` is never synced, so marking doesn't touch `updatedAt`.
 
 The Keychain keeps its copy of the name. The logout wipe (#21) and the reinstall wipe (#37) decide what happens to it, and keeping it means a failed cache write is retried at the next launch.
 
@@ -35,6 +37,9 @@ The Keychain keeps its copy of the name. The logout wipe (#21) and the reinstall
 
 3. **[depends: 1] Seed your own entry from the session's name.** Criteria 8–12.
    Files: `Auth/AuthModel.swift`, `FamilySyncApp.swift`, `FamilySyncTests/Auth/AuthModelTests.swift`, `FamilySyncTests/Support/Fixtures.swift`, plus the three name-capture passages in `auth-design.md` and `2026-12-23-ios-sign-in-design.md`.
+
+4. **[depends: 3] Keep exactly one self entry, the signed-in sub.** Criteria 13, 14.
+   Files: `Domain/KnownMemberStore.swift`, `Persistence/SwiftDataTodoStore.swift`, `Auth/AuthModel.swift`, their tests, `FamilySyncTests/Support/Fixtures.swift`, and the `isSelf` row in `ios-app-design.md`.
 
 Increments 1 and 2 edit the same files, so they run one after the other.
 

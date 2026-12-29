@@ -106,3 +106,24 @@ private func writeTodosOnlyStore(at url: URL, item: TodoItem, template: Recurrin
     container.mainContext.insert(RecurringTemplateRecord(template))
     try container.mainContext.save()
 }
+
+@MainActor
+@Test func givenAnotherMemberMarkedSelf_whenSubMarkedSelf_thenOnlyThatSubIsSelfAndOtherFieldsKept() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    try store.upsert(mom)
+    try store.upsert(dad)
+    try store.markSelf(sub: "abc")
+    var expectedMom = mom
+    expectedMom.isSelf = true
+    var expectedDad = dad
+    expectedDad.isSelf = false
+    #expect(try Set(store.members()) == [expectedMom, expectedDad])
+}
+
+@MainActor
+@Test func givenNoEntryForSub_whenSubMarkedSelf_thenNoMemberIsSelf() throws {
+    let store = try SwiftDataTodoStore.inMemory()
+    try store.upsert(dad)
+    try store.markSelf(sub: "zzz")
+    #expect(try store.members().map(\.isSelf) == [false])
+}

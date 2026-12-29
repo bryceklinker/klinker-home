@@ -227,7 +227,7 @@ pictures:
 | `displayName`       | `String`  | from the most recently merged profile for this `sub` |
 | avatar image        | bytes, optional | a small (128x128, JPEG) image, from the most recently merged profile; absent only until the very first profile for this `sub` arrives |
 | `updatedAt`         | `Date`    | the profile merge rule's own clock (sync-protocol-design.md) — not the same as a todo item's `updatedAt`, just the same *kind* of field |
-| `isSelf`            | `Bool`    | true for this device's own entry |
+| `isSelf`            | `Bool`    | **local-only, never synced** — true only for the signed-in person's entry. Every sign-in and launch marks the session's `sub` as self and clears the flag on every other entry, so it follows the current session even after several people have signed in on this device or the entry first arrived from a peer. Marking changes no other field, including `updatedAt`. |
 | `isCustomAvatar`    | `Bool`    | **local-only, never synced** — true once this device's own user has uploaded a real photo, so a later display-name change (e.g. recovered from a peer) doesn't silently regenerate and overwrite it. Meaningless/unused for any `sub` other than your own. |
 
 Use this to resolve a todo item's `updatedByPeerId`/`assignedToSub` (or any

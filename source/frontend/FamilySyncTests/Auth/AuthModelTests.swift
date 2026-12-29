@@ -302,6 +302,7 @@ private final class UnreadableMemberStore: KnownMemberStore {
     func members() throws -> [KnownMember] { throw FailingStore.Failure() }
     func member(sub _: String) throws -> KnownMember? { throw FailingStore.Failure() }
     func upsert(_ member: KnownMember) throws { try written?.upsert(member) }
+    func markSelf(sub: String) throws { try written?.markSelf(sub: sub) }
 }
 
 @MainActor @Test func givenCacheReadsFail_whenSignInSucceedsWithName_thenNothingIsWritten() async throws {
@@ -309,4 +310,41 @@ private final class UnreadableMemberStore: KnownMemberStore {
     let harness = try Harness(.signedIn(session(name: "Bryce")), members: members)
     await harness.model.signIn()
     #expect(try #require(members.written).members().isEmpty)
+}
+
+private let otherSelf = KnownMember(
+    sub: "sub-b",
+    displayName: "Ada",
+    avatarImageData: nil,
+    updatedAt: launch - 50,
+    isSelf: true,
+    isCustomAvatar: false
+)
+
+@MainActor @Test func givenPeerCopyNotSelfAndAnotherSelf_whenSignInSucceeds_thenOnlySessionSubIsSelf() async throws {
+    let peerCopy = KnownMember(
+        sub: "sub-a",
+        displayName: "B. Klinker",
+        avatarImageData: Data([0xFF, 0xD8]),
+        updatedAt: launch - 100,
+        isSelf: false,
+        isCustomAvatar: false
+    )
+    let members = try SwiftDataTodoStore.inMemory()
+    try members.upsert(peerCopy)
+    try members.upsert(otherSelf)
+    let harness = try Harness(.signedIn(session(name: "Bryce")), members: members)
+    await harness.model.signIn()
+    var expectedPeerCopy = peerCopy
+    expectedPeerCopy.isSelf = true
+    var expectedOther = otherSelf
+    expectedOther.isSelf = false
+    #expect(try Set(members.members()) == [expectedPeerCopy, expectedOther])
+}
+
+@MainActor @Test func givenNamelessSessionAndAnotherSelf_whenCheckingSessionAtLaunch_thenNoOtherIsSelf() throws {
+    let members = try SwiftDataTodoStore.inMemory()
+    try members.upsert(otherSelf)
+    _ = try Harness(stored: session(), members: members)
+    #expect(try members.members().map(\.isSelf) == [false])
 }

@@ -69,6 +69,7 @@ final class FailingStore: TodoStore, KnownMemberStore {
     func members() throws -> [KnownMember] { throw Failure() }
     func member(sub _: String) throws -> KnownMember? { throw Failure() }
     func upsert(_: KnownMember) throws { throw Failure() }
+    func markSelf(sub _: String) throws { throw Failure() }
 }
 
 @MainActor

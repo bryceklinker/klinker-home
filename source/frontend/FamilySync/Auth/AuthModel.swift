@@ -46,7 +46,7 @@ final class AuthModel {
 
     func checkSession() {
         guard let session = store.load() else { return state = .signedOut(message: nil) }
-        cacheOwnName(from: session)
+        adoptAsSelf(session)
         state = session.isExpired(at: now()) ? .needsVerification(message: nil) : .signedIn
     }
 
@@ -97,14 +97,19 @@ final class AuthModel {
     private func persisted(_ session: AuthSession) -> AuthOutcome {
         do {
             try store.save(session)
-            cacheOwnName(from: session)
+            adoptAsSelf(session)
             return .signedIn(session)
         } catch {
             return .unreachable
         }
     }
 
-    /// The Keychain keeps the name, so a failed cache write is retried at the next launch.
+    /// The Keychain keeps the session, so a failed cache write is retried at the next launch.
+    private func adoptAsSelf(_ session: AuthSession) {
+        cacheOwnName(from: session)
+        try? members.markSelf(sub: session.sub)
+    }
+
     private func cacheOwnName(from session: AuthSession) {
         guard let name = session.displayName, isUncached(sub: session.sub) else { return }
         try? members.upsert(KnownMember(

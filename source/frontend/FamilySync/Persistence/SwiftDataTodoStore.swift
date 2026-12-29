@@ -67,6 +67,11 @@ final class SwiftDataTodoStore: TodoStore, KnownMemberStore {
         try context.save()
     }
 
+    func markSelf(sub: String) throws {
+        for record in try context.fetch(FetchDescriptor<KnownMemberRecord>()) { record.isSelf = record.sub == sub }
+        try context.save()
+    }
+
     private func itemRecord(id: UUID) throws -> TodoItemRecord? {
         try context.fetch(FetchDescriptor<TodoItemRecord>(predicate: #Predicate { $0.id == id })).first
     }
