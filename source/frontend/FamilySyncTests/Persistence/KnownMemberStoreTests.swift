@@ -127,3 +127,12 @@ private func writeTodosOnlyStore(at url: URL, item: TodoItem, template: Recurrin
     try store.markSelf(sub: "zzz")
     #expect(try store.members().map(\.isSelf) == [false])
 }
+
+@MainActor
+@Test func givenSubMarkedSelfOnDisk_whenStoreReopened_thenTheMarkIsKept() throws {
+    try withTemporaryStoreURL { url in
+        try SwiftDataTodoStore.onDisk(url: url).upsert(mom)
+        try SwiftDataTodoStore.onDisk(url: url).markSelf(sub: "abc")
+        #expect(try SwiftDataTodoStore.onDisk(url: url).members().map(\.isSelf) == [true])
+    }
+}

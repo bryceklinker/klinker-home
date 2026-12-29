@@ -302,7 +302,7 @@ private final class UnreadableMemberStore: KnownMemberStore {
     func members() throws -> [KnownMember] { throw FailingStore.Failure() }
     func member(sub _: String) throws -> KnownMember? { throw FailingStore.Failure() }
     func upsert(_ member: KnownMember) throws { try written?.upsert(member) }
-    func markSelf(sub: String) throws { try written?.markSelf(sub: sub) }
+    func markSelf(sub _: String) throws { throw FailingStore.Failure() }
 }
 
 @MainActor @Test func givenCacheReadsFail_whenSignInSucceedsWithName_thenNothingIsWritten() async throws {

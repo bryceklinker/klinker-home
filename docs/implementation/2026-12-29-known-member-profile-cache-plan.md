@@ -46,3 +46,5 @@ Increments 1 and 2 edit the same files, so they run one after the other.
 ## Known gaps, with owners
 
 - **App wiring.** No unit test proves that the app hands its on-disk store to the sign-in flow, and no UI reads the cache yet. The first UI that shows your own name (#14) must include an end-to-end check that your name appears after sign-in and at launch.
+- **Two self entries for a moment.** Creating your own entry and marking self are two saves. If the mark fails after the create succeeds, two entries are marked self until the next session check repairs it. Nothing reads `isSelf` yet; the first reader (#14) can close this by doing both in one save.
+- **Rewrites on every session check.** Marking self fetches and saves every member on each session check, even when nothing changes. That's negligible at family size, but once a view observes the cache (#14), it should only write flags that change, so the view doesn't refresh needlessly.
