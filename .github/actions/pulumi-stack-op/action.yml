@@ -24,7 +24,11 @@ inputs:
     description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
     required: true
   config-map:
-    description: Pulumi config-map YAML blob; omit for storage, which needs no extra config
+    description: >-
+      Pulumi config-map YAML blob; omit when the caller has nothing extra
+      to set (e.g. pulumi-pr-preview.yml's storage-preview, which doesn't
+      thread in FAMILY_ALLOWED_EMAILS since it's a read-only diff check,
+      not a real deploy)
     required: false
     default: ""
   comment-on-pr:

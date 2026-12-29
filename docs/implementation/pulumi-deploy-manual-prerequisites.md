@@ -72,51 +72,24 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
       requires manual approval before it runs — no further action needed
       here.
 
-## 6. The allowlist itself (expected gap until the items below are done)
-The `allowed-emails` Key Vault secret this program creates is an **empty
-slot** — its real value (the actual list of approved family emails) is
-owned by a separate workflow, `.github/workflows/allowlist-publish.yml`
-(`infrastructure-design.md`'s "CI integration" section, "Allowlist
-publish"). Until that workflow's prerequisites below are satisfied and it
-is run, every real sign-in will be rejected (nobody is on the allowlist
-yet) even once the rest of this infrastructure is live. That's expected,
-not a defect in this deploy.
-
-## 7. Allowlist-publish workflow — GitHub secrets and Key Vault data-plane RBAC
-- [ ] **`AZURE_KEYVAULT_NAME`** (per environment) — not yet set. The vault
-      created above has a deterministic name, `ResourceNamer`'s
-      `kv-familysync-<stack>` (e.g. `kv-familysync-dev`), but
-      `allowlist-publish.yml` reads it from this GitHub Environment secret
-      rather than re-deriving the naming convention in YAML. Set it to
-      each stack's real vault name via `gh secret set AZURE_KEYVAULT_NAME
-      --env <dev|prod>`.
-- [ ] **`FAMILY_ALLOWED_EMAILS`** (per environment) — the flat
-      newline-separated allowlist itself (auth-design.md). Not a one-time
-      setup step so much as an ongoing one: re-set whenever family
-      membership changes, then re-run the workflow.
-- [ ] **Key Vault data-plane RBAC for the OIDC principal** (per
-      environment) — not yet granted. The vault has
-      `enableRbacAuthorization: true` (`key-vault.ts`), so `az keyvault
-      secret set` is a **data-plane** call gated by Azure RBAC *data*
-      roles, a different authorization path than the **management-plane**
-      `Microsoft.KeyVault/vaults/secrets` ARM resource Pulumi itself
-      writes through. The Contributor role granted in item #2 above does
-      not include Key Vault data actions, so as provisioned today the
-      OIDC principal gets `Forbidden` on this step. Grant it explicitly,
-      scoped to the vault (not the whole subscription):
-      ```
-      az role assignment create \
-        --role "Key Vault Secrets Officer" \
-        --assignee "$AZURE_CLIENT_ID" \
-        --scope "$(az keyvault show --name kv-familysync-<stack> --query id -o tsv)"
-      ```
-      A narrower role scoped to just the `allowed-emails` secret (the same
-      ABAC-condition pattern `grantSecretRead` in
-      `source/backend/infra/compute/src/rbac.ts` already uses for read
-      access) would be tighter than vault-wide `Key Vault Secrets Officer`,
-      but doing that through Pulumi needs the OIDC principal's object ID
-      threaded in as stack config, which isn't wired up yet — left as a
-      follow-up rather than done here by hand via the CLI command above.
+## 6. The allowlist itself (expected gap until `FAMILY_ALLOWED_EMAILS` is set)
+- [ ] **`FAMILY_ALLOWED_EMAILS`** (per environment) — not yet set. The
+      flat newline-separated allowlist itself (auth-design.md). No
+      separate publish workflow or extra RBAC grant is needed: `storage`'s
+      Pulumi program threads this GitHub secret in as the `allowedEmails`
+      config value (`deploy.yml`'s `storage-preview`/`storage-up` jobs,
+      via `config-map` — the same mechanism as `GHCR_PULL_TOKEN` in item
+      #3) and writes it into Key Vault itself as a normal
+      `keyvault.Secret` (`source/backend/infra/storage/src/key-vault.ts`),
+      the exact same management-plane resource type/authorization path as
+      every other secret this program creates — covered by the
+      Contributor role already granted in item #2. Until this secret is
+      set and `deploy.yml` is run (`action=up`) against `storage`, every
+      real sign-in will be rejected (nobody is on the allowlist yet), even
+      once the rest of this infrastructure is live. That's expected, not
+      a defect in this deploy. Not a one-time setup step so much as an
+      ongoing one: re-set whenever family membership changes, then
+      re-run `deploy.yml`.
 
 ## Once all of the above are done
 A single `workflow_dispatch` of `deploy.yml` with `stack=dev` (or `prod`)

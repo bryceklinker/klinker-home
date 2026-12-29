@@ -247,68 +247,63 @@ lint/test across both the iOS and backend stacks via the single
 `scripts/verify.sh` command) is a separate, cross-stack concern — see
 implementation-guidance.md's "Verification" section.
 
-Two separate deploy concerns, two workflows:
+One deploy workflow, `.github/workflows/deploy.yml` (built in the same PR
+as issues #11+#12 — see `pulumi-deploy-workflow-design.md` for the full
+pipeline design), covers both infra apply and allowlist publish — there is
+deliberately no separate allowlist-publish workflow:
 
-1. **Allowlist publish** (`.github/workflows/allowlist-publish.yml`,
-   auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS` GitHub secret (a
-   flat newline-separated list of allowed emails) and writes it into Key
-   Vault via `az keyvault secret set --name allowed-emails`, independent
-   of infra changes. Triggered manually (`workflow_dispatch`, choosing
-   stack `dev`/`prod`, default `dev`) whenever membership changes — same
-   manual-only convention as the infra-deploy workflow below, with
-   `environment: ${{ inputs.stack }}` so `prod`'s required-reviewer
-   protection rule applies here too. Authenticates via the same OIDC
-   workload identity federation as infra deploy (`azure/login` +
-   `secrets.AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID`),
-   plus one more per-environment secret this workflow introduces,
-   `AZURE_KEYVAULT_NAME` — the target vault's name, read as a secret
-   rather than re-deriving `ResourceNamer`'s `kv-familysync-<stack>`
-   pattern in YAML, so the naming convention isn't re-encoded in a second
-   language. Still needs its Environment secrets configured
-   (`AZURE_KEYVAULT_NAME` set to each stack's actual vault name) now that
-   the vault exists (source/backend/infra/storage, issues #10/#12) — plus
-   a Key Vault data-plane RBAC grant the OIDC principal doesn't have yet,
-   since the vault's `enableRbacAuthorization: true` means the
-   management-plane Contributor role it holds for infra deploy doesn't
-   cover data-plane secret writes; see
-   `pulumi-deploy-manual-prerequisites.md`'s "Allowlist-publish workflow"
-   section for the one-time grant needed per environment.
-2. **Infra deploy** (`.github/workflows/deploy.yml`, built in the same PR
-   as issues #11+#12 — see
-   `pulumi-deploy-workflow-design.md` for the full pipeline design) —
-   three jobs: an idempotent state-backend bootstrap (see "The bootstrap
-   chicken-and-egg" above) first, then `pulumi preview`, then a gated
-   `pulumi up`. **Manual-only**: the workflow's sole trigger is
-   `workflow_dispatch` (choosing stack `dev`/`prod` and `preview`/`up`)
-   — there is no automatic `push`-to-`main` trigger, so every run
-   including bootstrap and `preview` is kicked off on demand by a human,
-   never as a side effect of a commit landing on `main`. `pulumi up`
-   against `prod` additionally sits behind a GitHub Environment
-   (`prod`) with a required-reviewer protection rule — a one-time manual
-   repo-configuration prerequisite (Settings → Environments), not
-   something a workflow file can itself declare. Pulumi itself needs two
-   kinds of Azure access, both via **OIDC workload identity federation**
-   (`azure/login` with a federated credential tied to this GitHub repo/
-   workflow and, per environment, its GitHub Environment name) rather
-   than a long-lived Azure secret stored in GitHub:
-   - Credentials to **log in to the state backend** (the storage account).
-   - Credentials to **manage the actual resources** the stack declares.
+- **Infra deploy**: an idempotent state-backend bootstrap (see "The
+  bootstrap chicken-and-egg" above) first, then `pulumi preview`, then a
+  gated `pulumi up`, against `storage` and then `compute`. **Manual-only**:
+  the workflow's sole trigger is `workflow_dispatch` (choosing stack
+  `dev`/`prod` and `preview`/`up`) — there is no automatic `push`-to-`main`
+  trigger, so every run including bootstrap and `preview` is kicked off on
+  demand by a human, never as a side effect of a commit landing on `main`.
+  `pulumi up` against `prod` additionally sits behind a GitHub Environment
+  (`prod`) with a required-reviewer protection rule — a one-time manual
+  repo-configuration prerequisite (Settings → Environments), not
+  something a workflow file can itself declare. Pulumi itself needs two
+  kinds of Azure access, both via **OIDC workload identity federation**
+  (`azure/login` with a federated credential tied to this GitHub repo/
+  workflow and, per environment, its GitHub Environment name) rather
+  than a long-lived Azure secret stored in GitHub:
+  - Credentials to **log in to the state backend** (the storage account).
+  - Credentials to **manage the actual resources** the stack declares.
 
-   **Scope note:** building the Bun image and pushing it to `ghcr.io` is
-   *not* part of this workflow, despite being bundled with "infra deploy"
-   above — it's deferred to whichever PR implements the Pulumi program
-   itself (the Container App resource needs the image tag threaded into
-   Pulumi config, so the two are easier to get right together once that
-   program exists; building an image with nothing yet consuming its tag
-   is dead work today).
+- **Allowlist publish** (auth-design.md's "Allowlist: just a set of
+  emails") rides along on `storage`'s own `pulumi preview`/`up`, rather
+  than being a separate manually-triggered workflow: `deploy.yml`'s
+  `storage-preview`/`storage-up` jobs thread the `FAMILY_ALLOWED_EMAILS`
+  GitHub secret into the Pulumi program via `config-map` as
+  `allowedEmails` (the same mechanism `compute`'s `ghcrPullToken` already
+  uses), and `storage`'s own code
+  (`source/backend/infra/storage/src/key-vault.ts`) writes it into Key
+  Vault as a normal `keyvault.Secret` named `allowed-emails`. This needs
+  no separate `workflow_dispatch`, no new vault-name secret, and no new
+  Key Vault RBAC grant: a Pulumi-managed `keyvault.Secret` is an
+  ARM/management-plane resource, the exact same authorization path as
+  every other resource `storage` already applies under the Contributor
+  role its OIDC principal holds — unlike the data-plane `az keyvault
+  secret set` CLI call an earlier draft of this design used (and which
+  would have needed an extra data-plane RBAC grant the Contributor role
+  doesn't cover). Membership changes by updating `FAMILY_ALLOWED_EMAILS`
+  and re-running `deploy.yml` (`action=up`) for the affected environment.
 
-   **Toolchain note:** Pulumi's `nodejs` language host runs the
-   TypeScript program via a real Node.js process, not `bun` — even though
-   `bun` is this repo's package manager for installing dependencies and
-   running scripts. The deploy workflow provisions Node via
-   `actions/setup-node` reading a repo-root `.nvmrc` (pinned to the
-   current Active LTS release), so the Node version executing the Pulumi
-   program in CI stays in sync with local development.
+**Scope note:** building the Bun image and pushing it to `ghcr.io` is
+*not* part of this workflow, despite being bundled with "infra deploy"
+above — it's deferred to whichever PR implements the Pulumi program
+itself (the Container App resource needs the image tag threaded into
+Pulumi config, so the two are easier to get right together once that
+program exists; building an image with nothing yet consuming its tag
+is dead work today).
+
+**Toolchain note:** Pulumi's `nodejs` language host runs the
+TypeScript program via a real Node.js process, not `bun` — even though
+`bun` is this repo's package manager for installing dependencies and
+running scripts. The deploy workflow provisions Node via
+`actions/setup-node` reading a repo-root `.nvmrc` (pinned to the
+current Active LTS release), so the Node version executing the Pulumi
+program in CI stays in sync with local development.
 
 ## Environments
 A `dev` stack (own Key Vault/Web PubSub instance, own allowlist entries —
