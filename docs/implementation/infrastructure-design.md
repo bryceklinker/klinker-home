@@ -274,11 +274,12 @@ deliberately no separate allowlist-publish workflow:
   emails") rides along on `storage`'s own `pulumi preview`/`up`, rather
   than being a separate manually-triggered workflow: `deploy.yml`'s
   `storage-preview`/`storage-up` jobs thread the `FAMILY_ALLOWED_EMAILS`
-  GitHub secret into the Pulumi program via `config-map`, base64-encoded
-  first as `allowedEmailsBase64` (unlike `compute`'s single-line
-  `ghcrPullToken`, this secret is newline-separated and would corrupt
-  `config-map`'s own YAML if passed through raw — `config.ts` decodes it
-  back to the plain value), and `storage`'s own code
+  GitHub secret into the Pulumi program via `config-map` as
+  `allowedEmails`, a plain, untransformed pass-through — the exact same
+  shape as `compute`'s `ghcrPullToken` entry — since the authoritative
+  format is a flat, single-line, comma-separated list of emails (not
+  multiline, so there's no risk of corrupting `config-map`'s own YAML).
+  `storage`'s own code
   (`source/backend/infra/storage/src/key-vault.ts`) writes it into Key
   Vault as a normal `keyvault.Secret` named `allowed-emails`. This needs
   no separate `workflow_dispatch`, no new vault-name secret, and no new

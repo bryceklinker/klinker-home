@@ -74,14 +74,13 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
 
 ## 6. The allowlist itself (expected gap until `FAMILY_ALLOWED_EMAILS` is set)
 - [ ] **`FAMILY_ALLOWED_EMAILS`** (per environment) — not yet set. The
-      flat newline-separated allowlist itself (auth-design.md). No
+      flat, comma-separated allowlist itself (auth-design.md). No
       separate publish workflow or extra RBAC grant is needed: `storage`'s
-      Pulumi program threads this GitHub secret in, base64-encoded first
-      as the `allowedEmailsBase64` config value (`deploy.yml`'s
-      `storage-preview`/`storage-up` jobs, via `config-map` — base64
-      because this secret is multiline, unlike `GHCR_PULL_TOKEN` in item
-      #3; `config.ts` decodes it back before use) and writes it into Key
-      Vault itself as a normal
+      Pulumi program threads this GitHub secret straight in as the
+      `allowedEmails` config value (`deploy.yml`'s
+      `storage-preview`/`storage-up` jobs, via `config-map` — a plain
+      pass-through, the same shape as `GHCR_PULL_TOKEN` in item #3) and
+      writes it into Key Vault itself as a normal
       `keyvault.Secret` (`source/backend/infra/storage/src/key-vault.ts`),
       the exact same management-plane resource type/authorization path as
       every other secret this program creates — covered by the

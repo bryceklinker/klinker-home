@@ -35,7 +35,7 @@ machines/environments as needed. This doc is the handoff checklist.
   acceptance suite runs against a locally started auth API until the
   `dev` stack exists (acceptance-testing-design.md).
 - A GitHub repo secret `FAMILY_ALLOWED_EMAILS` holding the real family
-  members' allowed email addresses, one per line (see auth-design.md)
+  members' allowed email addresses, comma-separated (see auth-design.md)
   before `deploy.yml`'s `storage` stack can publish a real allowlist into
   Key Vault.
 

@@ -140,29 +140,28 @@ shouldn't have been modeled as allowlist data in the first place; see
 
 This also fixes the earlier maintainability problem: instead of a JSON
 array of multi-field objects, the authoritative GitHub secret is a short,
-flat, newline-separated list of email addresses, e.g.:
+flat, comma-separated list of email addresses, e.g.:
 ```
-FAMILY_ALLOWED_EMAILS:
-mom@icloud.com
-dad@example.com
-kid@privaterelay.appleid.com
+FAMILY_ALLOWED_EMAILS: mom@icloud.com,dad@example.com,kid@privaterelay.appleid.com
 ```
 No JSON syntax to get wrong, no per-member object shape to maintain — just
-email addresses, one per line, each independently easy to eyeball.
+a single-line list of email addresses, easy to eyeball and edit directly
+in GitHub's secret UI. (`parseAllowlist`, source/backend/packages/core/
+src/domain/allowlist.ts, splits on either a comma or a newline, so a
+newline-separated value also works if ever pasted in that shape — but
+comma-separated single-line is the documented, authoritative format.)
 
 Pipeline (unchanged in spirit from before, simplified in content):
-1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the newline-separated
+1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the comma-separated
    list, authoritative source, edited directly in GitHub's secret UI (one
    per environment — `dev`/`prod` GitHub Environment secrets).
 2. **Published automatically as part of the normal Pulumi deploy**, not a
    separate manually-triggered publish workflow: `.github/workflows/
-   deploy.yml`'s `storage` stack threads `FAMILY_ALLOWED_EMAILS` into the
-   Pulumi program via `config-map`, base64-encoded first as the
-   `allowedEmailsBase64` config value — this secret is newline-separated,
-   unlike `compute`'s single-line `ghcrPullToken`, and would corrupt
-   `config-map`'s own YAML if passed through raw; `config.ts` decodes it
-   back to the plain value — and the program itself writes it into Key
-   Vault as a normal, Pulumi-managed
+   deploy.yml`'s `storage` stack threads `FAMILY_ALLOWED_EMAILS` straight
+   into the Pulumi program as the `allowedEmails` config value via
+   `config-map` — a plain, untransformed pass-through, the exact same
+   shape as `compute`'s `ghcrPullToken` entry — and the program itself
+   writes it into Key Vault as a normal, Pulumi-managed
    `keyvault.Secret` named `allowed-emails`
    (`source/backend/infra/storage/src/key-vault.ts`) — see
    infrastructure-design.md's "CI integration" section. Membership

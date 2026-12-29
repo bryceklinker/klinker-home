@@ -22,29 +22,18 @@
 # compute's preview/up via `config-map`.
 #
 # storage's preview/up thread in one secret of its own, FAMILY_ALLOWED_EMAILS
-# (auth-design.md's "Allowlist: just a set of emails" -- a flat
-# newline-separated list of allowed emails). Publishing the allowlist is
-# deliberately NOT a separate workflow: storage's Pulumi program writes it
-# straight into Key Vault as a normal keyvault.Secret
-# (source/backend/infra/storage/src/key-vault.ts), the same
-# management-plane resource type/authorization path as every other
+# (auth-design.md's "Allowlist: just a set of emails" -- a flat,
+# comma-separated list of allowed emails), the same way compute threads
+# in GHCR_PULL_TOKEN above: a plain `config-map` entry, no transform.
+# Publishing the allowlist is deliberately NOT a separate workflow:
+# storage's Pulumi program writes it straight into Key Vault as a normal
+# keyvault.Secret (source/backend/infra/storage/src/key-vault.ts), the
+# same management-plane resource type/authorization path as every other
 # secret storage already manages -- no extra Key Vault RBAC grant needed
 # beyond the Contributor role this OIDC principal already holds for the
 # rest of this stack's `pulumi up`. Re-running this workflow with a
 # changed FAMILY_ALLOWED_EMAILS secret is how membership changes take
 # effect; see infrastructure-design.md's "CI integration" section.
-#
-# Each storage preview/up job base64-encodes FAMILY_ALLOWED_EMAILS into a
-# step output first, then threads that through config-map as
-# `allowedEmailsBase64` (decoded back in config.ts) rather than a plain
-# `allowedEmails` -- the secret value itself is newline-separated, and
-# `config-map` is parsed as YAML by pulumi/actions; substituting a raw
-# multiline value directly into that YAML's block scalar corrupts its
-# indentation (confirmed: a two-email allowlist breaks the parse).
-# Base64 keeps the transported value single-line and YAML-safe. The raw
-# secret still only ever flows through a step `env:` + a quoted shell
-# variable, never interpolated into the run: body, same as elsewhere in
-# this repo.
 #
 # Every pulumi preview/up step below runs through the composite action at
 # .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so
@@ -173,14 +162,6 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Base64-encode allowlist for Pulumi config-map
-        if: steps.guard.outputs.programs_exist == 'true'
-        id: allowlist
-        env:
-          FAMILY_ALLOWED_EMAILS: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
-        run: |
-          echo "value=$(printf '%s' "$FAMILY_ALLOWED_EMAILS" | base64 -w0)" >> "$GITHUB_OUTPUT"
-
       - name: pulumi preview (storage)
         if: steps.guard.outputs.programs_exist == 'true'
         uses: ./.github/actions/pulumi-stack-op
@@ -194,8 +175,8 @@ jobs:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           config-map: |
-            family-sync-infra-storage:allowedEmailsBase64:
-              value: ${{ steps.allowlist.outputs.value }}
+            family-sync-infra-storage:allowedEmails:
+              value: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
               secret: true
 
   storage-up:
@@ -206,13 +187,6 @@ jobs:
     environment: ${{ inputs.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Base64-encode allowlist for Pulumi config-map
-        id: allowlist
-        env:
-          FAMILY_ALLOWED_EMAILS: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
-        run: |
-          echo "value=$(printf '%s' "$FAMILY_ALLOWED_EMAILS" | base64 -w0)" >> "$GITHUB_OUTPUT"
 
       - name: pulumi up (storage)
         uses: ./.github/actions/pulumi-stack-op
@@ -226,8 +200,8 @@ jobs:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           config-map: |
-            family-sync-infra-storage:allowedEmailsBase64:
-              value: ${{ steps.allowlist.outputs.value }}
+            family-sync-infra-storage:allowedEmails:
+              value: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
               secret: true
 
   compute-preview:
