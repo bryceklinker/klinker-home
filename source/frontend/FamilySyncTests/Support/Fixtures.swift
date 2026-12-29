@@ -58,7 +58,7 @@ func makeContext(
 }
 
 @MainActor
-final class FailingStore: TodoStore {
+final class FailingStore: TodoStore, KnownMemberStore {
     struct Failure: Error {}
 
     func items() throws -> [TodoItem] { throw Failure() }
@@ -66,6 +66,9 @@ final class FailingStore: TodoStore {
     func item(id _: UUID) throws -> TodoItem? { throw Failure() }
     func upsert(_: TodoItem) throws { throw Failure() }
     func upsert(_: RecurringTemplate) throws { throw Failure() }
+    func members() throws -> [KnownMember] { throw Failure() }
+    func member(sub _: String) throws -> KnownMember? { throw Failure() }
+    func upsert(_: KnownMember) throws { throw Failure() }
 }
 
 @MainActor

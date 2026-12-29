@@ -53,10 +53,11 @@ private struct AppModels {
 private func openModels() -> Result<AppModels, any Error> {
     Result {
         let environment = LaunchEnvironment.current
-        let auth = try authModel(environment: environment)
         let url = environment["FAMILYSYNC_STORE_URL"].map(URL.init(fileURLWithPath:))
-        let context = try AppContext.live(
-            store: SwiftDataTodoStore.onDisk(url: url),
+        let store = try SwiftDataTodoStore.onDisk(url: url)
+        let auth = try authModel(environment: environment, members: store)
+        let context = AppContext.live(
+            store: store,
             peerId: PeerIdentity.load(),
             ensureVerified: auth.ensureVerified
         )
@@ -69,7 +70,7 @@ private func openModels() -> Result<AppModels, any Error> {
 }
 
 @MainActor
-private func authModel(environment: [String: String]) throws -> AuthModel {
+private func authModel(environment: [String: String], members: any KnownMemberStore) throws -> AuthModel {
     let configuration = try AuthConfiguration(info: Bundle.main.infoDictionary ?? [:], environment: environment)
     let client = AuthAPIClient(baseURL: configuration.baseURL)
     #if UITEST_BUILD
@@ -77,7 +78,12 @@ private func authModel(environment: [String: String]) throws -> AuthModel {
     #else
         let authenticator = AppleAuthenticator(client: client, store: configuration.sessionStore)
     #endif
-    let auth = AuthModel(authenticator: authenticator, store: configuration.sessionStore, now: { Date() })
+    let auth = AuthModel(
+        authenticator: authenticator,
+        store: configuration.sessionStore,
+        members: members,
+        now: { Date() }
+    )
     auth.checkSession()
     return auth
 }

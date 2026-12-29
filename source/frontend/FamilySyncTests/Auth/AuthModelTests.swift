@@ -13,17 +13,35 @@ private final class Harness {
     let clock = FixedClock(now: launch)
     let store = KeychainSessionStore(service: uniqueKeychainService())
     let authenticator: ScriptedAuthenticator
+    let members: any KnownMemberStore
     let model: AuthModel
 
-    convenience init(_ outcomes: AuthOutcome..., stored: AuthSession? = nil, captured: CapturedName? = nil) throws {
-        try self.init(outcomes, stored: stored, captured: captured, refusingSaves: false)
+    convenience init(
+        _ outcomes: AuthOutcome...,
+        stored: AuthSession? = nil,
+        captured: CapturedName? = nil,
+        members: (any KnownMemberStore)? = nil
+    ) throws {
+        try self.init(outcomes, stored: stored, captured: captured, refusingSaves: false, members: members)
     }
 
-    init(_ outcomes: [AuthOutcome], stored: AuthSession?, captured: CapturedName?, refusingSaves: Bool) throws {
+    init(
+        _ outcomes: [AuthOutcome],
+        stored: AuthSession?,
+        captured: CapturedName?,
+        refusingSaves: Bool,
+        members: (any KnownMemberStore)? = nil
+    ) throws {
         let clock = clock
         let refusing = KeychainSessionStore(service: store.service, add: { _ in errSecNotAvailable })
         authenticator = ScriptedAuthenticator(outcomes)
-        model = AuthModel(authenticator: authenticator, store: refusingSaves ? refusing : store, now: { clock.now })
+        self.members = try members ?? SwiftDataTodoStore.inMemory()
+        model = AuthModel(
+            authenticator: authenticator,
+            store: refusingSaves ? refusing : store,
+            members: self.members,
+            now: { clock.now }
+        )
         if let stored { try store.save(stored) }
         if let captured { try store.save(captured) }
         model.checkSession()
@@ -221,4 +239,58 @@ func givenTokenExpired_whenTwoChangesVerifyAtOnce_thenOneAuthenticationAnswersBo
     #expect(await harness.model.ensureVerified() == false)
     #expect(harness.model.state == .signedIn)
     #expect(harness.model.verificationError == AuthMessage.unreachable)
+}
+
+// MARK: - own known-member entry
+
+private let ownBryce = KnownMember(
+    sub: "sub-a",
+    displayName: "Bryce",
+    avatarImageData: nil,
+    updatedAt: launch,
+    isSelf: true,
+    isCustomAvatar: false
+)
+
+@MainActor @Test func givenEmptyCache_whenSignInSucceedsWithName_thenOwnEntryIsCached() async throws {
+    let harness = try Harness(.signedIn(session(name: "Bryce")))
+    await harness.model.signIn()
+    #expect(try harness.members.members() == [ownBryce])
+}
+
+@MainActor @Test func givenOwnEntryCached_whenSignInSucceedsWithName_thenEntryIsUnchanged() async throws {
+    let recovered = KnownMember(
+        sub: "sub-a",
+        displayName: "B. Klinker",
+        avatarImageData: Data([0xFF, 0xD8]),
+        updatedAt: launch - 100,
+        isSelf: true,
+        isCustomAvatar: true
+    )
+    let members = try SwiftDataTodoStore.inMemory()
+    try members.upsert(recovered)
+    let harness = try Harness(.signedIn(session(name: "Bryce")), members: members)
+    await harness.model.signIn()
+    #expect(try members.members() == [recovered])
+}
+
+@MainActor @Test(arguments: [launch, launch + 3600])
+func givenStoredSessionWithNameAndEmptyCache_whenCheckingSessionAtLaunch_thenOwnEntryIsCached(
+    expiresAt: Date
+) throws {
+    let harness = try Harness(stored: session(name: "Bryce", expiresAt: expiresAt))
+    #expect(try harness.members.members() == [ownBryce])
+}
+
+@MainActor @Test func givenSessionWithoutName_whenSignInSucceeds_thenNoEntryIsCached() async throws {
+    let harness = try Harness(.signedIn(session()), stored: session(expiresAt: launch))
+    await harness.model.signIn()
+    #expect(try harness.members.members().isEmpty)
+}
+
+@MainActor @Test func givenCacheWritesFail_whenSignInSucceedsWithName_thenSignedInAndNameKept() async throws {
+    let harness = try Harness(.signedIn(session(name: "Bryce")), members: FailingStore())
+    await harness.model.signIn()
+    #expect(harness.model.state == .signedIn)
+    #expect(harness.store.load()?.displayName == "Bryce")
 }

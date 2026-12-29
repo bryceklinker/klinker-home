@@ -1,6 +1,6 @@
 # Plan: known-member profile cache (issue #15)
 
-Store and look up only. Merging an incoming profile against the cached one is issue #35. Avatar generation is #16, the logout wipe is #21, and the UI that reads the cache is #14 and later issues.
+Store and look up, plus moving the name Apple shares on first sign-in from the Keychain into your own cache entry. Merging an incoming profile against the cached one is issue #35. Avatar generation is #16, the logout wipe is #21, and the UI that reads the cache is #14 and later issues.
 
 ## Acceptance criteria (agreed)
 
@@ -11,6 +11,13 @@ Store and look up only. Merging an incoming profile against the cached one is is
 5. Given members "abc" and "def" are cached, when known members are listed, then both are returned. An empty cache returns an empty list.
 6. Given a member saved to an on-disk store, when the store is reopened at the same location, then the member is still there.
 7. Given an on-disk store written before this change (todos and templates only), when it's opened with the new member table, then its todos and templates still load and the member list is empty.
+8. Given a sign-in succeeds with a session that has a name and no cache entry exists for that sub, then the cache holds your own entry: that sub and name, no avatar, isSelf true, isCustomAvatar false, updatedAt = sign-in time.
+9. Given a cache entry for that sub already exists, when a sign-in succeeds, then the entry is unchanged.
+10. Given a stored session (valid or expired) with a name from before this change and an empty cache, when the app checks the session at launch, then your own entry is created.
+11. Given the session has no name, when a sign-in succeeds or the app launches, then no entry is created.
+12. Given the cache write fails, when a sign-in succeeds, then you're still signed in and the name is still in the Keychain.
+
+The Keychain keeps its copy of the name. The logout wipe (#21) and the reinstall wipe (#37) decide what happens to it, and keeping it means a failed cache write is retried at the next launch.
 
 ## Shape
 
@@ -26,4 +33,7 @@ Store and look up only. Merging an incoming profile against the cached one is is
 2. **[depends: 1] List members; persists on disk; opens a pre-existing store.** Criteria 5, 6, 7.
    Files: the same as increment 1.
 
-Both increments edit the same files, so they run one after the other.
+3. **[depends: 1] Seed your own entry from the session's name.** Criteria 8–12.
+   Files: `Auth/AuthModel.swift`, `FamilySyncApp.swift`, `FamilySyncTests/Auth/AuthModelTests.swift`, `FamilySyncTests/Support/Fixtures.swift`, plus the three name-capture passages in `auth-design.md` and `2026-12-23-ios-sign-in-design.md`.
+
+Increments 1 and 2 edit the same files, so they run one after the other.
