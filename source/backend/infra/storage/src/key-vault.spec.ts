@@ -4,7 +4,7 @@ import { promiseOf } from "@family-sync/infra-shared/testing";
 import { createKeyVault } from "./key-vault";
 import { buildStorageFixture } from "./testing/fixtures";
 
-const ALLOWED_EMAILS = "mom@icloud.com\ndad@example.com";
+const ALLOWED_EMAILS = "mom@icloud.com,dad@example.com";
 
 describe("createKeyVault", () => {
   it("uses RBAC authorization, not the legacy access-policy list, on the standard SKU", async () => {

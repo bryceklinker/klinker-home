@@ -146,10 +146,16 @@ FAMILY_ALLOWED_EMAILS: mom@icloud.com,dad@example.com,kid@privaterelay.appleid.c
 ```
 No JSON syntax to get wrong, no per-member object shape to maintain — just
 a single-line list of email addresses, easy to eyeball and edit directly
-in GitHub's secret UI. (`parseAllowlist`, source/backend/packages/core/
-src/domain/allowlist.ts, splits on either a comma or a newline, so a
-newline-separated value also works if ever pasted in that shape — but
-comma-separated single-line is the documented, authoritative format.)
+in GitHub's secret UI. The GitHub secret **must** be single-line: it
+flows unmodified through `deploy.yml`'s `config-map` (infrastructure-
+design.md's "CI integration"), which `pulumi/actions` parses as YAML — a
+multiline value there corrupts that YAML, same as any other secret
+threaded through `config-map`. (`parseAllowlist`,
+source/backend/packages/core/src/domain/allowlist.ts, separately splits
+on either a comma or a newline once a value has already reached the
+backend from Key Vault — that's a parsing-robustness detail for values
+already in hand, not a claim that a newline-separated GitHub secret
+would survive the deploy path.)
 
 Pipeline (unchanged in spirit from before, simplified in content):
 1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the comma-separated
