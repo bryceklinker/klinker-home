@@ -147,10 +147,11 @@ FAMILY_ALLOWED_EMAILS: mom@icloud.com,dad@example.com,kid@privaterelay.appleid.c
 No JSON syntax to get wrong, no per-member object shape to maintain — just
 a single-line list of email addresses, easy to eyeball and edit directly
 in GitHub's secret UI. The GitHub secret **must** be single-line: it
-flows unmodified through `deploy.yml`'s `config-map` (infrastructure-
-design.md's "CI integration"), which `pulumi/actions` parses as YAML — a
-multiline value there corrupts that YAML, same as any other secret
-threaded through `config-map`. (`parseAllowlist`,
+flows unmodified through `deploy.yml`'s plain `pulumi config set --secret`
+CLI line (infrastructure-design.md's "CI integration" — a flat `key=value`
+line, not YAML), and an embedded newline there would corrupt that line
+the same way it would have corrupted the YAML-blob `config-map` mechanism
+this one replaced. (`parseAllowlist`,
 source/backend/packages/core/src/domain/allowlist.ts, separately splits
 on either a comma or a newline once a value has already reached the
 backend from Key Vault — that's a parsing-robustness detail for values
@@ -164,10 +165,12 @@ Pipeline (unchanged in spirit from before, simplified in content):
 2. **Published automatically as part of the normal Pulumi deploy**, not a
    separate manually-triggered publish workflow: `.github/workflows/
    deploy.yml`'s `storage` stack threads `FAMILY_ALLOWED_EMAILS` straight
-   into the Pulumi program as the `allowedEmails` config value via
-   `config-map` — a plain, untransformed pass-through, the exact same
-   shape as `compute`'s `ghcrPullToken` entry — and the program itself
-   writes it into Key Vault as a normal, Pulumi-managed
+   into the Pulumi program as the `allowedEmails` config value via a plain
+   `pulumi config set --secret` CLI line (the shared
+   `.github/actions/pulumi-stack-op` composite action's `config-set-secret`
+   input) — the exact same mechanism `compute`'s `ghcrPullToken` entry
+   uses — and the program itself writes it into Key Vault as a normal,
+   Pulumi-managed
    `keyvault.Secret` named `allowed-emails`
    (`source/backend/infra/storage/src/key-vault.ts`) — see
    infrastructure-design.md's "CI integration" section. Membership

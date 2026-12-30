@@ -6,7 +6,8 @@
 # check out the repo itself.
 name: Pulumi stack operation
 description: >-
-  Installs dependencies, logs in to Azure via OIDC, and runs one
+  Installs dependencies, logs in to Azure via OIDC, sets any extra Pulumi
+  stack config via plain `pulumi config set` CLI lines, and runs one
   `pulumi preview`/`up` against a FamilySync Pulumi program (storage or
   compute) on the azblob self-managed state backend.
 
@@ -23,12 +24,21 @@ inputs:
   storage-account:
     description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
     required: true
-  config-map:
+  config-set:
     description: >-
-      Pulumi config-map YAML blob; omit when the caller has nothing extra
-      to set (e.g. pulumi-pr-preview.yml's storage-preview, which doesn't
-      thread in FAMILY_ALLOWED_EMAILS since it's a read-only diff check,
-      not a real deploy)
+      Newline-separated `key=value` pairs to set as plain (non-secret)
+      Pulumi stack config before the real command runs, e.g.
+      "apiImageTag=abc123". Omit when the caller has nothing extra to set.
+    required: false
+    default: ""
+  config-set-secret:
+    description: >-
+      Same shape as config-set, but each value is set via `pulumi config
+      set --secret` -- encrypted at rest and masked in preview/up output.
+      Every value here (and in config-set) must be single-line: this is a
+      flat key=value list, not YAML, so an embedded newline would corrupt
+      the format the same way one would have corrupted the previous
+      config-map YAML blob.
     required: false
     default: ""
   comment-on-pr:
@@ -67,6 +77,57 @@ runs:
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
 
+    # Install-only mode (omitting `command`): pulumi/actions downloads the
+    # Pulumi CLI and adds it to PATH, then exits -- see pulumi/actions'
+    # own README "Installation Only" section. Needed so the plain `pulumi`
+    # CLI below is actually on PATH; the full pulumi/actions call further
+    # down (which itself drives the Automation API, a thin wrapper around
+    # this same CLI) would otherwise be the only thing to install it, too
+    # late for us to set config first.
+    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+
+    # Sets stack config via the plain CLI (`pulumi config set [--secret]`)
+    # instead of pulumi/actions' `config-map` YAML-blob input. config-map
+    # is parsed as YAML by pulumi/actions; a multiline secret value
+    # embedded in it previously corrupted that YAML (the bug this
+    # mechanism replaces). A flat `key=value` line is simpler and isn't
+    # re-parsed as a structured document -- each value still only ever
+    # flows through this step's own `env:` and a quoted shell variable,
+    # never interpolated into the script body.
+    #
+    # `pulumi login`/`stack select --create` mirror exactly what
+    # pulumi/actions' own Automation API call does internally (see its
+    # src/login.ts and src/main.ts upsert handling) -- config written here
+    # lands in the same on-disk Pulumi.<stack>.yaml the later pulumi/actions
+    # call reads, so nothing else needs to change downstream.
+    - name: Set Pulumi stack config
+      shell: bash
+      env:
+        PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
+        WORK_DIR: ${{ inputs.work-dir }}
+        STACK_NAME: ${{ inputs.stack-name }}
+        CLOUD_URL: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
+        CONFIG_SET: ${{ inputs.config-set }}
+        CONFIG_SET_SECRET: ${{ inputs.config-set-secret }}
+      run: |
+        set -euo pipefail
+        pulumi --non-interactive --cwd "$WORK_DIR" login "$CLOUD_URL"
+        pulumi --non-interactive --cwd "$WORK_DIR" stack select "$STACK_NAME" --create
+
+        while IFS= read -r line; do
+          [ -z "$line" ] && continue
+          key="${line%%=*}"
+          value="${line#*=}"
+          pulumi --non-interactive --cwd "$WORK_DIR" config set "$key" "$value" --stack "$STACK_NAME"
+        done <<< "$CONFIG_SET"
+
+        while IFS= read -r line; do
+          [ -z "$line" ] && continue
+          key="${line%%=*}"
+          value="${line#*=}"
+          pulumi --non-interactive --cwd "$WORK_DIR" config set --secret "$key" "$value" --stack "$STACK_NAME"
+        done <<< "$CONFIG_SET_SECRET"
+
     - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
       env:
         PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
@@ -76,5 +137,4 @@ runs:
         work-dir: ${{ inputs.work-dir }}
         cloud-url: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
         upsert: true
-        config-map: ${{ inputs.config-map }}
         comment-on-pr: ${{ inputs.comment-on-pr }}
