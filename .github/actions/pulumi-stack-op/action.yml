@@ -6,10 +6,11 @@
 # check out the repo itself.
 name: Pulumi stack operation
 description: >-
-  Installs dependencies, logs in to Azure via OIDC, sets any extra Pulumi
-  stack config via plain `pulumi config set` CLI lines, and runs one
-  `pulumi preview`/`up` against a FamilySync Pulumi program (storage or
-  compute) on the azblob self-managed state backend.
+  Installs dependencies, logs in to Azure via OIDC, sets this repo's
+  Pulumi stack config (one named input per real config key) via plain
+  `pulumi config set` CLI lines, and runs one `pulumi preview`/`up`
+  against a FamilySync Pulumi program (storage or compute) on the azblob
+  self-managed state backend.
 
 inputs:
   command:
@@ -24,21 +25,35 @@ inputs:
   storage-account:
     description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
     required: true
-  config-set:
+  # One named input per real Pulumi config key this repo sets -- explicit
+  # and self-documenting at the call site, not a generic blob a reader
+  # has to cross-reference against config.ts. storage's jobs only ever
+  # set allowed-emails; compute's only ever set the other three -- no
+  # single caller sets all four, so every one is optional.
+  allowed-emails:
     description: >-
-      Newline-separated `key=value` pairs to set as plain (non-secret)
-      Pulumi stack config before the real command runs, e.g.
-      "apiImageTag=abc123". Omit when the caller has nothing extra to set.
+      FAMILY_ALLOWED_EMAILS -- storage's `allowedEmails` Pulumi config
+      key (secret). Comma-separated list of allowed family emails; see
+      auth-design.md.
     required: false
     default: ""
-  config-set-secret:
+  github-registry-pull-token:
     description: >-
-      Same shape as config-set, but each value is set via `pulumi config
-      set --secret` -- encrypted at rest and masked in preview/up output.
-      Every value here (and in config-set) must be single-line: this is a
-      flat key=value list, not YAML, so an embedded newline would corrupt
-      the format the same way one would have corrupted the previous
-      config-map YAML blob.
+      GHCR_PULL_TOKEN -- compute's `ghcrPullToken` Pulumi config key
+      (secret). GitHub PAT scoped to read:packages, used by the
+      Container App to pull its image from ghcr.io.
+    required: false
+    default: ""
+  api-image-tag:
+    description: >-
+      compute's `apiImageTag` Pulumi config key (plain, not secret --
+      just a commit SHA). The auth API image tag to deploy.
+    required: false
+    default: ""
+  relay-image-tag:
+    description: >-
+      compute's `relayImageTag` Pulumi config key (plain, not secret --
+      just a commit SHA). The relay image tag to deploy.
     required: false
     default: ""
   comment-on-pr:
@@ -90,10 +105,13 @@ runs:
     # instead of pulumi/actions' `config-map` YAML-blob input. config-map
     # is parsed as YAML by pulumi/actions; a multiline secret value
     # embedded in it previously corrupted that YAML (the bug this
-    # mechanism replaces). A flat `key=value` line is simpler and isn't
-    # re-parsed as a structured document -- each value still only ever
-    # flows through this step's own `env:` and a quoted shell variable,
-    # never interpolated into the script body.
+    # mechanism replaces). One named input per real config key (above) is
+    # set here, one `pulumi config set` call each -- each value still only
+    # ever flows through this step's own `env:` and a quoted shell
+    # variable, never interpolated into the script body. Whichever of the
+    # four inputs the caller didn't set stays empty and is skipped, so
+    # storage's jobs (which only set allowed-emails) never try to set
+    # compute's three keys, and vice versa.
     #
     # `pulumi login`/`stack select --create` mirror exactly what
     # pulumi/actions' own Automation API call does internally (see its
@@ -107,26 +125,33 @@ runs:
         WORK_DIR: ${{ inputs.work-dir }}
         STACK_NAME: ${{ inputs.stack-name }}
         CLOUD_URL: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
-        CONFIG_SET: ${{ inputs.config-set }}
-        CONFIG_SET_SECRET: ${{ inputs.config-set-secret }}
+        ALLOWED_EMAILS: ${{ inputs.allowed-emails }}
+        GITHUB_REGISTRY_PULL_TOKEN: ${{ inputs.github-registry-pull-token }}
+        API_IMAGE_TAG: ${{ inputs.api-image-tag }}
+        RELAY_IMAGE_TAG: ${{ inputs.relay-image-tag }}
       run: |
         set -euo pipefail
         pulumi --non-interactive --cwd "$WORK_DIR" login "$CLOUD_URL"
         pulumi --non-interactive --cwd "$WORK_DIR" stack select "$STACK_NAME" --create
 
-        while IFS= read -r line; do
-          [ -z "$line" ] && continue
-          key="${line%%=*}"
-          value="${line#*=}"
+        set_config() {
+          local key="$1"
+          local value="$2"
+          [ -z "$value" ] && return 0
           pulumi --non-interactive --cwd "$WORK_DIR" config set "$key" "$value" --stack "$STACK_NAME"
-        done <<< "$CONFIG_SET"
+        }
 
-        while IFS= read -r line; do
-          [ -z "$line" ] && continue
-          key="${line%%=*}"
-          value="${line#*=}"
+        set_secret_config() {
+          local key="$1"
+          local value="$2"
+          [ -z "$value" ] && return 0
           pulumi --non-interactive --cwd "$WORK_DIR" config set --secret "$key" "$value" --stack "$STACK_NAME"
-        done <<< "$CONFIG_SET_SECRET"
+        }
+
+        set_secret_config allowedEmails "$ALLOWED_EMAILS"
+        set_secret_config ghcrPullToken "$GITHUB_REGISTRY_PULL_TOKEN"
+        set_config apiImageTag "$API_IMAGE_TAG"
+        set_config relayImageTag "$RELAY_IMAGE_TAG"
 
     - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
       env:

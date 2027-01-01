@@ -79,9 +79,10 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
       Pulumi program threads this GitHub secret straight in as the
       `allowedEmails` config value (`deploy.yml`'s
       `storage-preview`/`storage-up` jobs, via the shared composite
-      action's `config-set-secret` input — a plain `pulumi config set
-      --secret` CLI line, the same shape as `GHCR_PULL_TOKEN` in item #3)
-      and writes it into Key Vault itself as a normal
+      action's named `allowed-emails` input — a plain `pulumi config set
+      --secret` CLI line, the same named-input shape as
+      `github-registry-pull-token` in item #3) and writes it into Key
+      Vault itself as a normal
       `keyvault.Secret` (`source/backend/infra/storage/src/key-vault.ts`),
       the exact same management-plane resource type/authorization path as
       every other secret this program creates — covered by the

@@ -165,12 +165,13 @@ Pipeline (unchanged in spirit from before, simplified in content):
 2. **Published automatically as part of the normal Pulumi deploy**, not a
    separate manually-triggered publish workflow: `.github/workflows/
    deploy.yml`'s `storage` stack threads `FAMILY_ALLOWED_EMAILS` straight
-   into the Pulumi program as the `allowedEmails` config value via a plain
-   `pulumi config set --secret` CLI line (the shared
-   `.github/actions/pulumi-stack-op` composite action's `config-set-secret`
-   input) — the exact same mechanism `compute`'s `ghcrPullToken` entry
-   uses — and the program itself writes it into Key Vault as a normal,
-   Pulumi-managed
+   into the Pulumi program as the `allowedEmails` config value via the
+   shared `.github/actions/pulumi-stack-op` composite action's named
+   `allowed-emails` input, which sets it with a plain `pulumi config set
+   --secret` CLI line — the same mechanism (and the same kind of named,
+   self-documenting input) `compute`'s `github-registry-pull-token` input
+   uses for `ghcrPullToken` — and the program itself writes it into Key
+   Vault as a normal, Pulumi-managed
    `keyvault.Secret` named `allowed-emails`
    (`source/backend/infra/storage/src/key-vault.ts`) — see
    infrastructure-design.md's "CI integration" section. Membership

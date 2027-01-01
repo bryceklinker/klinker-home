@@ -84,14 +84,12 @@ jobs:
           # Shows what the api/relay Container Apps' image tags *would*
           # be at this PR's head commit -- no image is built or pushed
           # by this workflow, and preview never needs the image to exist
-          # or be pullable to diff the property. `ghcrPullToken` goes
-          # through config-set-secret, which Pulumi redacts in its own
-          # diff/comment output.
-          config-set: |
-            apiImageTag=${{ github.event.pull_request.head.sha }}
-            relayImageTag=${{ github.event.pull_request.head.sha }}
-          config-set-secret: |
-            ghcrPullToken=${{ secrets.GHCR_PULL_TOKEN }}
+          # or be pullable to diff the property. `github-registry-pull-
+          # token` sets `ghcrPullToken` via `pulumi config set --secret`,
+          # which Pulumi redacts in its own diff/comment output.
+          api-image-tag: ${{ github.event.pull_request.head.sha }}
+          relay-image-tag: ${{ github.event.pull_request.head.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}
 
       - name: Explain a likely cause if compute preview failed
         if: steps.compute_preview.outcome == 'failure'

@@ -19,14 +19,15 @@
 # (the commit SHA) and a repo secret, GHCR_PULL_TOKEN (a GitHub PAT
 # scoped to read:packages -- a one-time manual prerequisite, same
 # category as the AZURE_* OIDC secrets below), are threaded into
-# compute's preview/up via plain `pulumi config set` lines (config-set /
-# config-set-secret inputs on the shared composite action below).
+# compute's preview/up via the shared composite action's named
+# `github-registry-pull-token`/`api-image-tag`/`relay-image-tag` inputs.
 #
 # storage's preview/up thread in one secret of its own, FAMILY_ALLOWED_EMAILS
 # (auth-design.md's "Allowlist: just a set of emails" -- a flat,
-# comma-separated list of allowed emails), the same mechanism. Publishing
-# the allowlist is deliberately NOT a separate workflow: storage's Pulumi
-# program writes it straight into Key Vault as a normal keyvault.Secret
+# comma-separated list of allowed emails), via the composite action's
+# `allowed-emails` input. Publishing the allowlist is deliberately NOT a
+# separate workflow: storage's Pulumi program writes it straight into Key
+# Vault as a normal keyvault.Secret
 # (source/backend/infra/storage/src/key-vault.ts), the same
 # management-plane resource type/authorization path as every other
 # secret storage already manages -- no extra Key Vault RBAC grant needed
@@ -37,13 +38,16 @@
 #
 # Every pulumi preview/up step below runs through the composite action at
 # .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so
-# the install/login/config-set/pulumi-run sequence (and its `upsert: true`
+# the install/login/config-setting/pulumi-run sequence (and its `upsert: true`
 # -- creates a stack that doesn't exist yet in the azblob backend, a
 # no-op once it does) lives in one place instead of being repeated per
-# job. That composite sets any extra stack config via plain `pulumi
-# config set [--secret]` CLI lines rather than pulumi/actions' own
-# `config-map` YAML-blob input -- simpler, and avoids a multiline value
-# ever being re-parsed as YAML (see the composite action's own comments).
+# job. That composite sets this repo's stack config via one named input
+# per real config key (`allowed-emails`, `github-registry-pull-token`,
+# `api-image-tag`, `relay-image-tag`), each a plain `pulumi config set
+# [--secret]` CLI line, rather than pulumi/actions' own `config-map`
+# YAML-blob input -- explicit at the call site, and avoids a multiline
+# value ever being re-parsed as YAML (see the composite action's own
+# comments).
 #
 # PULUMI_CONFIG_PASSPHRASE (new, one-time manual prerequisite): creating
 # a brand-new stack against the azblob backend needs a secrets provider
@@ -178,8 +182,7 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-set-secret: |
-            allowedEmails=${{ secrets.FAMILY_ALLOWED_EMAILS }}
+          allowed-emails: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
 
   storage-up:
     name: pulumi up (storage)
@@ -201,8 +204,7 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-set-secret: |
-            allowedEmails=${{ secrets.FAMILY_ALLOWED_EMAILS }}
+          allowed-emails: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
 
   compute-preview:
     name: pulumi preview (compute)
@@ -232,11 +234,9 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-set: |
-            apiImageTag=${{ github.sha }}
-            relayImageTag=${{ github.sha }}
-          config-set-secret: |
-            ghcrPullToken=${{ secrets.GHCR_PULL_TOKEN }}
+          api-image-tag: ${{ github.sha }}
+          relay-image-tag: ${{ github.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}
 
       - name: Explain a likely cause if compute preview failed
         if: steps.compute_preview.outcome == 'failure'
@@ -263,8 +263,6 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-set: |
-            apiImageTag=${{ github.sha }}
-            relayImageTag=${{ github.sha }}
-          config-set-secret: |
-            ghcrPullToken=${{ secrets.GHCR_PULL_TOKEN }}
+          api-image-tag: ${{ github.sha }}
+          relay-image-tag: ${{ github.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}
