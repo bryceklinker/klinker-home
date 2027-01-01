@@ -126,7 +126,7 @@ runs:
         STACK_NAME: ${{ inputs.stack-name }}
         CLOUD_URL: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
         ALLOWED_EMAILS: ${{ inputs.allowed-emails }}
-        GITHUB_REGISTRY_PULL_TOKEN: ${{ inputs.github-registry-pull-token }}
+        REGISTRY_PULL_TOKEN: ${{ inputs.github-registry-pull-token }}
         API_IMAGE_TAG: ${{ inputs.api-image-tag }}
         RELAY_IMAGE_TAG: ${{ inputs.relay-image-tag }}
       run: |
@@ -149,7 +149,7 @@ runs:
         }
 
         set_secret_config allowedEmails "$ALLOWED_EMAILS"
-        set_secret_config ghcrPullToken "$GITHUB_REGISTRY_PULL_TOKEN"
+        set_secret_config ghcrPullToken "$REGISTRY_PULL_TOKEN"
         set_config apiImageTag "$API_IMAGE_TAG"
         set_config relayImageTag "$RELAY_IMAGE_TAG"
 
