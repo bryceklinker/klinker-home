@@ -3,6 +3,7 @@ import * as keyvault from "@pulumi/azure-native/keyvault";
 import * as resources from "@pulumi/azure-native/resources";
 import * as random from "@pulumi/random";
 import {
+  ALLOWLIST_SECRET_NAME,
   RELAY_TOKEN_SIGNING_KEY_SECRET_NAME,
   ResourceNamer,
   TEST_AUTH_SECRET_NAME,
@@ -10,6 +11,7 @@ import {
 
 export interface KeyVaultResult {
   readonly vault: keyvault.Vault;
+  readonly allowlistSecret: keyvault.Secret;
   readonly testAuthSecretName: string | undefined;
 }
 
@@ -19,10 +21,11 @@ export interface CreateKeyVaultArgs {
   readonly resourceGroup: resources.ResourceGroup;
   readonly location: string;
   readonly tenantId: pulumi.Input<string>;
+  readonly allowedEmails: pulumi.Input<string>;
 }
 
 export function createKeyVault(args: CreateKeyVaultArgs): KeyVaultResult {
-  const { namer, stack, resourceGroup, location, tenantId } = args;
+  const { namer, stack, resourceGroup, location, tenantId, allowedEmails } = args;
   const vaultName = namer.name("key-vault");
   const vault = new keyvault.Vault(vaultName, {
     vaultName,
@@ -37,13 +40,19 @@ export function createKeyVault(args: CreateKeyVaultArgs): KeyVaultResult {
   });
 
   createGeneratedSecret(RELAY_TOKEN_SIGNING_KEY_SECRET_NAME, 64, vault, resourceGroup);
+  const allowlistSecret = createSecret(
+    ALLOWLIST_SECRET_NAME,
+    allowedEmails,
+    vault,
+    resourceGroup,
+  );
 
   const testAuthSecretName = stack === "dev" ? TEST_AUTH_SECRET_NAME : undefined;
   if (testAuthSecretName) {
     createGeneratedSecret(testAuthSecretName, 48, vault, resourceGroup);
   }
 
-  return { vault, testAuthSecretName };
+  return { vault, allowlistSecret, testAuthSecretName };
 }
 
 function createGeneratedSecret(
@@ -51,15 +60,26 @@ function createGeneratedSecret(
   length: number,
   vault: keyvault.Vault,
   resourceGroup: resources.ResourceGroup,
-): void {
+): keyvault.Secret {
   const password = new random.RandomPassword(secretName, { length, special: false });
-  new keyvault.Secret(
+  return createSecret(secretName, password.result, vault, resourceGroup);
+}
+
+// An ARM/management-plane resource -- covered by the Contributor role
+// this stack's `pulumi up` already has.
+function createSecret(
+  secretName: string,
+  value: pulumi.Input<string>,
+  vault: keyvault.Vault,
+  resourceGroup: resources.ResourceGroup,
+): keyvault.Secret {
+  return new keyvault.Secret(
     secretName,
     {
       vaultName: vault.name,
       resourceGroupName: resourceGroup.name,
       secretName,
-      properties: { value: password.result },
+      properties: { value },
     },
     { parent: vault },
   );

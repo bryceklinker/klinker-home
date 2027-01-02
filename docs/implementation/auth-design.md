@@ -140,30 +140,52 @@ shouldn't have been modeled as allowlist data in the first place; see
 
 This also fixes the earlier maintainability problem: instead of a JSON
 array of multi-field objects, the authoritative GitHub secret is a short,
-flat, newline-separated list of email addresses, e.g.:
+flat, comma-separated list of email addresses, e.g.:
 ```
-FAMILY_ALLOWED_EMAILS:
-mom@icloud.com
-dad@example.com
-kid@privaterelay.appleid.com
+FAMILY_ALLOWED_EMAILS: mom@icloud.com,dad@example.com,kid@privaterelay.appleid.com
 ```
 No JSON syntax to get wrong, no per-member object shape to maintain — just
-email addresses, one per line, each independently easy to eyeball.
+a single-line list of email addresses, easy to eyeball and edit directly
+in GitHub's secret UI. The GitHub secret **must** be single-line: it
+flows unmodified through `deploy.yml`'s plain `pulumi config set --secret`
+CLI line (infrastructure-design.md's "CI integration" — a flat `key=value`
+line, not YAML), and an embedded newline there would corrupt that line
+the same way it would have corrupted the YAML-blob `config-map` mechanism
+this one replaced. (`parseAllowlist`,
+source/backend/packages/core/src/domain/allowlist.ts, separately splits
+on either a comma or a newline once a value has already reached the
+backend from Key Vault — that's a parsing-robustness detail for values
+already in hand, not a claim that a newline-separated GitHub secret
+would survive the deploy path.)
 
 Pipeline (unchanged in spirit from before, simplified in content):
-1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the newline-separated
-   list, authoritative source, edited directly in GitHub's secret UI.
-2. **Publish workflow** (`workflow_dispatch`, run whenever membership
-   changes): reads the secret, authenticates to the cloud provider (prefer
-   OIDC federation over long-lived keys — see infrastructure-design.md),
-   and writes the list into the provider's secrets manager:
-   `az keyvault secret set --vault-name <vault> --name allowed-emails
-   --value "$FAMILY_ALLOWED_EMAILS"` (Azure Key Vault — see
-   infrastructure-design.md for the resource and its RBAC wiring).
+1. **GitHub secret** `FAMILY_ALLOWED_EMAILS` holds the comma-separated
+   list, authoritative source, edited directly in GitHub's secret UI (one
+   per environment — `dev`/`prod` GitHub Environment secrets).
+2. **Published automatically as part of the normal Pulumi deploy**, not a
+   separate manually-triggered publish workflow: `.github/workflows/
+   deploy.yml`'s `storage` stack threads `FAMILY_ALLOWED_EMAILS` straight
+   into the Pulumi program as the `allowedEmails` config value via the
+   shared `.github/actions/pulumi-stack-op` composite action's named
+   `allowed-emails` input, which sets it with a plain `pulumi config set
+   --secret` CLI line — the same mechanism (and the same kind of named,
+   self-documenting input) `compute`'s `github-registry-pull-token` input
+   uses for `ghcrPullToken` — and the program itself writes it into Key
+   Vault as a normal, Pulumi-managed
+   `keyvault.Secret` named `allowed-emails`
+   (`source/backend/infra/storage/src/key-vault.ts`) — see
+   infrastructure-design.md's "CI integration" section. Membership
+   changes by updating the `FAMILY_ALLOWED_EMAILS` secret and re-running
+   `deploy.yml` (`action=up`) for the affected environment; there is no
+   separate `az keyvault secret set` CLI step and no extra Key Vault RBAC
+   grant beyond what `pulumi up` already needs, since this secret is
+   created through the same management-plane resource type as every
+   other secret `storage` manages.
 3. **Auth API reads the list from the secrets manager** (cached briefly,
    e.g. 60s TTL) on each `/auth/sign-in` request, normalizes/splits it, and
    checks membership by normalized email — see step 4 above. Updating
-   membership only needs the publish workflow re-run, never a redeploy.
+   membership only needs `deploy.yml` re-run against `storage`, never a
+   full redeploy of `compute` or a code change.
 
 If stronger diff/history/review than GitHub's secret-edit UI is ever
 wanted, this flat list is simple enough to additionally manage as a

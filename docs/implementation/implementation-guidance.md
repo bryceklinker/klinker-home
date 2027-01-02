@@ -35,8 +35,9 @@ machines/environments as needed. This doc is the handoff checklist.
   acceptance suite runs against a locally started auth API until the
   `dev` stack exists (acceptance-testing-design.md).
 - A GitHub repo secret `FAMILY_ALLOWED_EMAILS` holding the real family
-  members' allowed email addresses, one per line (see auth-design.md)
-  before the allowlist-publish workflow can run.
+  members' allowed email addresses, comma-separated (see auth-design.md)
+  before `deploy.yml`'s `storage` stack can publish a real allowlist into
+  Key Vault.
 
 ## Recommended build order
 This mirrors ARCHITECTURE.md's roadmap, reframed as a build order (not
@@ -61,10 +62,11 @@ something executed in this session):
 4. **Infra deploy CI**: `.github/workflows/deploy.yml` — the state-backend
    bootstrap job plus the Pulumi preview/up jobs (issues #11, #12; see
    infrastructure-design.md's "CI integration" and
-   `pulumi-deploy-workflow-design.md` for the full pipeline design) —
-   and, separately, the allowlist-publish workflow (auth-design.md, not
-   yet built). A different concern from verification (it touches real
-   Azure resources via OIDC), so its own workflow; doesn't need macOS,
+   `pulumi-deploy-workflow-design.md` for the full pipeline design),
+   which also publishes the allowlist (auth-design.md) as part of the
+   `storage` stack's own `pulumi preview`/`up` — no separate workflow.
+   A different concern from verification (it touches real Azure
+   resources via OIDC), so its own workflow; doesn't need macOS,
    `ubuntu-latest` is fine. Note the Pulumi program itself (issue #10)
    doesn't exist yet — `deploy.yml`'s pulumi-preview/pulumi-up jobs
    explicitly detect that and skip with a loud warning rather than

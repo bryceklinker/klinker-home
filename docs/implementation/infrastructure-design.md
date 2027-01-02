@@ -247,49 +247,72 @@ lint/test across both the iOS and backend stacks via the single
 `scripts/verify.sh` command) is a separate, cross-stack concern — see
 implementation-guidance.md's "Verification" section.
 
-Two separate deploy concerns, two workflows:
+One deploy workflow, `.github/workflows/deploy.yml` (built in the same PR
+as issues #11+#12 — see `pulumi-deploy-workflow-design.md` for the full
+pipeline design), covers both infra apply and allowlist publish — there is
+deliberately no separate allowlist-publish workflow:
 
-1. **Allowlist publish** (auth-design.md) — reads the `FAMILY_ALLOWED_EMAILS`
-   GitHub secret (a flat newline-separated list of allowed emails) and
-   writes it into Key Vault, independent of infra changes. Triggered
-   manually (`workflow_dispatch`) whenever membership changes. Design
-   only — not written as part of this PR.
-2. **Infra deploy** (`.github/workflows/deploy.yml`, built in the same PR
-   as issues #11+#12 — see
-   `pulumi-deploy-workflow-design.md` for the full pipeline design) —
-   three jobs: an idempotent state-backend bootstrap (see "The bootstrap
-   chicken-and-egg" above) first, then `pulumi preview`, then a gated
-   `pulumi up`. **Manual-only**: the workflow's sole trigger is
-   `workflow_dispatch` (choosing stack `dev`/`prod` and `preview`/`up`)
-   — there is no automatic `push`-to-`main` trigger, so every run
-   including bootstrap and `preview` is kicked off on demand by a human,
-   never as a side effect of a commit landing on `main`. `pulumi up`
-   against `prod` additionally sits behind a GitHub Environment
-   (`prod`) with a required-reviewer protection rule — a one-time manual
-   repo-configuration prerequisite (Settings → Environments), not
-   something a workflow file can itself declare. Pulumi itself needs two
-   kinds of Azure access, both via **OIDC workload identity federation**
-   (`azure/login` with a federated credential tied to this GitHub repo/
-   workflow and, per environment, its GitHub Environment name) rather
-   than a long-lived Azure secret stored in GitHub:
-   - Credentials to **log in to the state backend** (the storage account).
-   - Credentials to **manage the actual resources** the stack declares.
+- **Infra deploy**: an idempotent state-backend bootstrap (see "The
+  bootstrap chicken-and-egg" above) first, then `pulumi preview`, then a
+  gated `pulumi up`, against `storage` and then `compute`. **Manual-only**:
+  the workflow's sole trigger is `workflow_dispatch` (choosing stack
+  `dev`/`prod` and `preview`/`up`) — there is no automatic `push`-to-`main`
+  trigger, so every run including bootstrap and `preview` is kicked off on
+  demand by a human, never as a side effect of a commit landing on `main`.
+  `pulumi up` against `prod` additionally sits behind a GitHub Environment
+  (`prod`) with a required-reviewer protection rule — a one-time manual
+  repo-configuration prerequisite (Settings → Environments), not
+  something a workflow file can itself declare. Pulumi itself needs two
+  kinds of Azure access, both via **OIDC workload identity federation**
+  (`azure/login` with a federated credential tied to this GitHub repo/
+  workflow and, per environment, its GitHub Environment name) rather
+  than a long-lived Azure secret stored in GitHub:
+  - Credentials to **log in to the state backend** (the storage account).
+  - Credentials to **manage the actual resources** the stack declares.
 
-   **Scope note:** building the Bun image and pushing it to `ghcr.io` is
-   *not* part of this workflow, despite being bundled with "infra deploy"
-   above — it's deferred to whichever PR implements the Pulumi program
-   itself (the Container App resource needs the image tag threaded into
-   Pulumi config, so the two are easier to get right together once that
-   program exists; building an image with nothing yet consuming its tag
-   is dead work today).
+- **Allowlist publish** (auth-design.md's "Allowlist: just a set of
+  emails") rides along on `storage`'s own `pulumi preview`/`up`, rather
+  than being a separate manually-triggered workflow: `deploy.yml`'s
+  `storage-preview`/`storage-up` jobs thread the `FAMILY_ALLOWED_EMAILS`
+  GitHub secret into the Pulumi program as `allowedEmails`, a plain,
+  untransformed pass-through, via the shared
+  `.github/actions/pulumi-stack-op` composite action's named
+  `allowed-emails` input — one of several such named inputs (alongside
+  `github-registry-pull-token`, `api-image-tag`, `relay-image-tag` for
+  `compute`), each explicit about which real Pulumi config key it sets,
+  rather than a generic blob. Internally the composite action sets each
+  via a plain `pulumi config set [--secret]` CLI line (not `pulumi/
+  actions`' own `config-map` YAML-blob input — see that composite
+  action's comments for why: `config-map` is parsed as YAML, and a
+  multiline value there corrupted the parse, the exact footgun this
+  mechanism avoids by construction). `storage`'s own code
+  (`source/backend/infra/storage/src/key-vault.ts`) writes it into Key
+  Vault as a normal `keyvault.Secret` named `allowed-emails`. This needs
+  no separate `workflow_dispatch`, no new vault-name secret, and no new
+  Key Vault RBAC grant: a Pulumi-managed `keyvault.Secret` is an
+  ARM/management-plane resource, the exact same authorization path as
+  every other resource `storage` already applies under the Contributor
+  role its OIDC principal holds — unlike the data-plane `az keyvault
+  secret set` CLI call an earlier draft of this design used (and which
+  would have needed an extra data-plane RBAC grant the Contributor role
+  doesn't cover). Membership changes by updating `FAMILY_ALLOWED_EMAILS`
+  and re-running `deploy.yml` (`action=up`) for the affected environment.
 
-   **Toolchain note:** Pulumi's `nodejs` language host runs the
-   TypeScript program via a real Node.js process, not `bun` — even though
-   `bun` is this repo's package manager for installing dependencies and
-   running scripts. The deploy workflow provisions Node via
-   `actions/setup-node` reading a repo-root `.nvmrc` (pinned to the
-   current Active LTS release), so the Node version executing the Pulumi
-   program in CI stays in sync with local development.
+**Scope note:** building the Bun image and pushing it to `ghcr.io` is
+*not* part of this workflow, despite being bundled with "infra deploy"
+above — it's deferred to whichever PR implements the Pulumi program
+itself (the Container App resource needs the image tag threaded into
+Pulumi config, so the two are easier to get right together once that
+program exists; building an image with nothing yet consuming its tag
+is dead work today).
+
+**Toolchain note:** Pulumi's `nodejs` language host runs the
+TypeScript program via a real Node.js process, not `bun` — even though
+`bun` is this repo's package manager for installing dependencies and
+running scripts. The deploy workflow provisions Node via
+`actions/setup-node` reading a repo-root `.nvmrc` (pinned to the
+current Active LTS release), so the Node version executing the Pulumi
+program in CI stays in sync with local development.
 
 ## Environments
 A `dev` stack (own Key Vault/Web PubSub instance, own allowlist entries —

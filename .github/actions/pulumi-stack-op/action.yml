@@ -6,9 +6,11 @@
 # check out the repo itself.
 name: Pulumi stack operation
 description: >-
-  Installs dependencies, logs in to Azure via OIDC, and runs one
-  `pulumi preview`/`up` against a FamilySync Pulumi program (storage or
-  compute) on the azblob self-managed state backend.
+  Installs dependencies, logs in to Azure via OIDC, sets this repo's
+  Pulumi stack config (one named input per real config key) via plain
+  `pulumi config set` CLI lines, and runs one `pulumi preview`/`up`
+  against a FamilySync Pulumi program (storage or compute) on the azblob
+  self-managed state backend.
 
 inputs:
   command:
@@ -23,8 +25,32 @@ inputs:
   storage-account:
     description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
     required: true
-  config-map:
-    description: Pulumi config-map YAML blob; omit for storage, which needs no extra config
+  # No single caller sets all four -- storage only sets allowed-emails,
+  # compute only sets the other three -- so all four are optional.
+  allowed-emails:
+    description: >-
+      FAMILY_ALLOWED_EMAILS -- storage's `allowedEmails` Pulumi config
+      key (secret). Comma-separated list of allowed family emails; see
+      auth-design.md.
+    required: false
+    default: ""
+  github-registry-pull-token:
+    description: >-
+      GHCR_PULL_TOKEN -- compute's `ghcrPullToken` Pulumi config key
+      (secret). GitHub PAT scoped to read:packages, used by the
+      Container App to pull its image from ghcr.io.
+    required: false
+    default: ""
+  api-image-tag:
+    description: >-
+      compute's `apiImageTag` Pulumi config key (plain, not secret --
+      just a commit SHA). The auth API image tag to deploy.
+    required: false
+    default: ""
+  relay-image-tag:
+    description: >-
+      compute's `relayImageTag` Pulumi config key (plain, not secret --
+      just a commit SHA). The relay image tag to deploy.
     required: false
     default: ""
   comment-on-pr:
@@ -63,7 +89,46 @@ runs:
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
 
-    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+    - name: Install Pulumi CLI
+      uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+
+    - name: Set Pulumi stack config
+      shell: bash
+      env:
+        PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
+        WORK_DIR: ${{ inputs.work-dir }}
+        STACK_NAME: ${{ inputs.stack-name }}
+        CLOUD_URL: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
+        ALLOWED_EMAILS: ${{ inputs.allowed-emails }}
+        REGISTRY_PULL_TOKEN: ${{ inputs.github-registry-pull-token }}
+        API_IMAGE_TAG: ${{ inputs.api-image-tag }}
+        RELAY_IMAGE_TAG: ${{ inputs.relay-image-tag }}
+      run: |
+        set -euo pipefail
+        pulumi --non-interactive --cwd "$WORK_DIR" login "$CLOUD_URL"
+        pulumi --non-interactive --cwd "$WORK_DIR" stack select "$STACK_NAME" --create
+
+        set_config() {
+          local key="$1"
+          local value="$2"
+          [ -z "$value" ] && return 0
+          pulumi --non-interactive --cwd "$WORK_DIR" config set "$key" "$value" --stack "$STACK_NAME"
+        }
+
+        set_secret_config() {
+          local key="$1"
+          local value="$2"
+          [ -z "$value" ] && return 0
+          pulumi --non-interactive --cwd "$WORK_DIR" config set --secret "$key" "$value" --stack "$STACK_NAME"
+        }
+
+        set_secret_config allowedEmails "$ALLOWED_EMAILS"
+        set_secret_config ghcrPullToken "$REGISTRY_PULL_TOKEN"
+        set_config apiImageTag "$API_IMAGE_TAG"
+        set_config relayImageTag "$RELAY_IMAGE_TAG"
+
+    - name: Run pulumi ${{ inputs.command }}
+      uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
       env:
         PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
       with:
@@ -72,5 +137,4 @@ runs:
         work-dir: ${{ inputs.work-dir }}
         cloud-url: azblob://pulumi-state?storage_account=${{ inputs.storage-account }}
         upsert: true
-        config-map: ${{ inputs.config-map }}
         comment-on-pr: ${{ inputs.comment-on-pr }}

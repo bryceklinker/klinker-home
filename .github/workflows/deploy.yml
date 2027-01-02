@@ -19,13 +19,13 @@
 # (the commit SHA) and a repo secret, GHCR_PULL_TOKEN (a GitHub PAT
 # scoped to read:packages -- a one-time manual prerequisite, same
 # category as the AZURE_* OIDC secrets below), are threaded into
-# compute's preview/up via `config-map`. storage needs neither.
+# compute's preview/up via the shared composite action's named
+# `github-registry-pull-token`/`api-image-tag`/`relay-image-tag` inputs.
 #
 # Every pulumi preview/up step below runs through the composite action at
 # .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so
-# the install/login/pulumi-run sequence (and its `upsert: true` --
-# creates a stack that doesn't exist yet in the azblob backend, a no-op
-# once it does) lives in one place instead of being repeated per job.
+# the install/login/config-setting/pulumi-run sequence (and its
+# `upsert: true`) lives in one place instead of being repeated per job.
 #
 # PULUMI_CONFIG_PASSPHRASE (new, one-time manual prerequisite): creating
 # a brand-new stack against the azblob backend needs a secrets provider
@@ -160,6 +160,7 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allowed-emails: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
 
   storage-up:
     name: pulumi up (storage)
@@ -169,6 +170,7 @@ jobs:
     environment: ${{ inputs.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: pulumi up (storage)
         uses: ./.github/actions/pulumi-stack-op
         with:
@@ -180,6 +182,7 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allowed-emails: ${{ secrets.FAMILY_ALLOWED_EMAILS }}
 
   compute-preview:
     name: pulumi preview (compute)
@@ -209,16 +212,9 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-map: |
-            family-sync-infra-compute:apiImageTag:
-              value: ${{ github.sha }}
-              secret: false
-            family-sync-infra-compute:relayImageTag:
-              value: ${{ github.sha }}
-              secret: false
-            family-sync-infra-compute:ghcrPullToken:
-              value: ${{ secrets.GHCR_PULL_TOKEN }}
-              secret: true
+          api-image-tag: ${{ github.sha }}
+          relay-image-tag: ${{ github.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}
 
       - name: Explain a likely cause if compute preview failed
         if: steps.compute_preview.outcome == 'failure'
@@ -245,13 +241,6 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          config-map: |
-            family-sync-infra-compute:apiImageTag:
-              value: ${{ github.sha }}
-              secret: false
-            family-sync-infra-compute:relayImageTag:
-              value: ${{ github.sha }}
-              secret: false
-            family-sync-infra-compute:ghcrPullToken:
-              value: ${{ secrets.GHCR_PULL_TOKEN }}
-              secret: true
+          api-image-tag: ${{ github.sha }}
+          relay-image-tag: ${{ github.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}

@@ -72,14 +72,27 @@ Already set, confirmed via `gh secret list --env <dev|prod>`:
       requires manual approval before it runs — no further action needed
       here.
 
-## 6. The allowlist itself (expected gap, not a blocker)
-The `allowed-emails` Key Vault secret this program creates is an **empty
-slot** — its real value (the actual list of approved family emails) is
-owned by a separate, not-yet-built allowlist-publish workflow
-(`infrastructure-design.md`'s "CI integration" section, "Allowlist
-publish"). Until that workflow exists and is run, every real sign-in will
-be rejected (nobody is on the allowlist yet) even once the rest of this
-infrastructure is live. That's expected, not a defect in this deploy.
+## 6. The allowlist itself (expected gap until `FAMILY_ALLOWED_EMAILS` is set)
+- [ ] **`FAMILY_ALLOWED_EMAILS`** (per environment) — not yet set. The
+      flat, comma-separated allowlist itself (auth-design.md). No
+      separate publish workflow or extra RBAC grant is needed: `storage`'s
+      Pulumi program threads this GitHub secret straight in as the
+      `allowedEmails` config value (`deploy.yml`'s
+      `storage-preview`/`storage-up` jobs, via the shared composite
+      action's named `allowed-emails` input — a plain `pulumi config set
+      --secret` CLI line, the same named-input shape as
+      `github-registry-pull-token` in item #3) and writes it into Key
+      Vault itself as a normal
+      `keyvault.Secret` (`source/backend/infra/storage/src/key-vault.ts`),
+      the exact same management-plane resource type/authorization path as
+      every other secret this program creates — covered by the
+      Contributor role already granted in item #2. Until this secret is
+      set and `deploy.yml` is run (`action=up`) against `storage`, every
+      real sign-in will be rejected (nobody is on the allowlist yet), even
+      once the rest of this infrastructure is live. That's expected, not
+      a defect in this deploy. Not a one-time setup step so much as an
+      ongoing one: re-set whenever family membership changes, then
+      re-run `deploy.yml`.
 
 ## Once all of the above are done
 A single `workflow_dispatch` of `deploy.yml` with `stack=dev` (or `prod`)

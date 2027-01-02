@@ -81,22 +81,11 @@ jobs:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           comment-on-pr: "true"
-          # Shows what the api/relay Container Apps' image tags *would*
-          # be at this PR's head commit -- no image is built or pushed
-          # by this workflow, and preview never needs the image to exist
-          # or be pullable to diff the property. `ghcrPullToken` is
-          # marked secret, which Pulumi redacts in its own diff/comment
-          # output.
-          config-map: |
-            family-sync-infra-compute:apiImageTag:
-              value: ${{ github.event.pull_request.head.sha }}
-              secret: false
-            family-sync-infra-compute:relayImageTag:
-              value: ${{ github.event.pull_request.head.sha }}
-              secret: false
-            family-sync-infra-compute:ghcrPullToken:
-              value: ${{ secrets.GHCR_PULL_TOKEN }}
-              secret: true
+          # The head SHA previews the would-be image tag without an image
+          # actually existing -- this workflow never builds or pushes one.
+          api-image-tag: ${{ github.event.pull_request.head.sha }}
+          relay-image-tag: ${{ github.event.pull_request.head.sha }}
+          github-registry-pull-token: ${{ secrets.GHCR_PULL_TOKEN }}
 
       - name: Explain a likely cause if compute preview failed
         if: steps.compute_preview.outcome == 'failure'
