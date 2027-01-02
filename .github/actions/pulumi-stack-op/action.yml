@@ -25,11 +25,8 @@ inputs:
   storage-account:
     description: Azure storage account backing this stack's azblob state (e.g. stfspulumidev)
     required: true
-  # One named input per real Pulumi config key this repo sets -- explicit
-  # and self-documenting at the call site, not a generic blob a reader
-  # has to cross-reference against config.ts. storage's jobs only ever
-  # set allowed-emails; compute's only ever set the other three -- no
-  # single caller sets all four, so every one is optional.
+  # No single caller sets all four -- storage only sets allowed-emails,
+  # compute only sets the other three -- so all four are optional.
   allowed-emails:
     description: >-
       FAMILY_ALLOWED_EMAILS -- storage's `allowedEmails` Pulumi config
@@ -92,32 +89,15 @@ runs:
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
 
-    # Install-only mode (omitting `command`): pulumi/actions downloads the
-    # Pulumi CLI and adds it to PATH, then exits -- see pulumi/actions'
-    # own README "Installation Only" section. Needed so the plain `pulumi`
-    # CLI below is actually on PATH; the full pulumi/actions call further
-    # down (which itself drives the Automation API, a thin wrapper around
-    # this same CLI) would otherwise be the only thing to install it, too
-    # late for us to set config first.
-    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+    # Installs the CLI only (no `command`) and exits -- needed so the
+    # plain `pulumi` calls below are on PATH before the real command runs.
+    - name: Install Pulumi CLI
+      uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
 
-    # Sets stack config via the plain CLI (`pulumi config set [--secret]`)
-    # instead of pulumi/actions' `config-map` YAML-blob input. config-map
-    # is parsed as YAML by pulumi/actions; a multiline secret value
-    # embedded in it previously corrupted that YAML (the bug this
-    # mechanism replaces). One named input per real config key (above) is
-    # set here, one `pulumi config set` call each -- each value still only
-    # ever flows through this step's own `env:` and a quoted shell
-    # variable, never interpolated into the script body. Whichever of the
-    # four inputs the caller didn't set stays empty and is skipped, so
-    # storage's jobs (which only set allowed-emails) never try to set
-    # compute's three keys, and vice versa.
-    #
-    # `pulumi login`/`stack select --create` mirror exactly what
-    # pulumi/actions' own Automation API call does internally (see its
-    # src/login.ts and src/main.ts upsert handling) -- config written here
-    # lands in the same on-disk Pulumi.<stack>.yaml the later pulumi/actions
-    # call reads, so nothing else needs to change downstream.
+    # Must run before the real pulumi/actions call below, so its config
+    # reads land on the right stack -- config set via the plain CLI
+    # rather than pulumi/actions' own `config-map` YAML input, which
+    # previously broke on a multiline secret.
     - name: Set Pulumi stack config
       shell: bash
       env:
@@ -153,7 +133,8 @@ runs:
         set_config apiImageTag "$API_IMAGE_TAG"
         set_config relayImageTag "$RELAY_IMAGE_TAG"
 
-    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+    - name: Run pulumi ${{ inputs.command }}
+      uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
       env:
         PULUMI_CONFIG_PASSPHRASE: ${{ inputs.pulumi-config-passphrase }}
       with:

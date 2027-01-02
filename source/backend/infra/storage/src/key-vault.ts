@@ -65,11 +65,9 @@ function createGeneratedSecret(
   return createSecret(secretName, password.result, vault, resourceGroup);
 }
 
-// The ARM/management-plane keyvault.Secret resource, not the az CLI's
-// data-plane `az keyvault secret set` -- the OIDC principal's Contributor
-// role (sufficient for the rest of this stack's `pulumi up`) already
-// covers this, so writing the allowlist needs no extra Key Vault RBAC
-// grant.
+// An ARM/management-plane resource -- covered by the Contributor role
+// this stack's `pulumi up` already has, unlike the az CLI's data-plane
+// `az keyvault secret set`.
 function createSecret(
   secretName: string,
   value: pulumi.Input<string>,
