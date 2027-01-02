@@ -21,10 +21,6 @@
 # category as the AZURE_* OIDC secrets below), are threaded into
 # compute's preview/up via the shared composite action's named
 # `github-registry-pull-token`/`api-image-tag`/`relay-image-tag` inputs.
-# storage's preview/up thread FAMILY_ALLOWED_EMAILS the same way, via
-# `allowed-emails` -- no separate workflow and no extra Key Vault RBAC
-# grant needed; see auth-design.md's "Allowlist: just a set of emails"
-# and the composite action's own comments for why.
 #
 # Every pulumi preview/up step below runs through the composite action at
 # .github/actions/pulumi-stack-op, shared with pulumi-pr-preview.yml, so

@@ -89,13 +89,9 @@ runs:
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
 
-    # Installs the CLI only (no `command`) and exits -- needed so the
-    # plain `pulumi` calls below are on PATH before the real command runs.
     - name: Install Pulumi CLI
       uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
 
-    # Plain CLI, not pulumi/actions' own `config-map` YAML input, which
-    # previously broke on a multiline secret.
     - name: Set Pulumi stack config
       shell: bash
       env:

@@ -66,8 +66,7 @@ function createGeneratedSecret(
 }
 
 // An ARM/management-plane resource -- covered by the Contributor role
-// this stack's `pulumi up` already has, unlike the az CLI's data-plane
-// `az keyvault secret set`.
+// this stack's `pulumi up` already has.
 function createSecret(
   secretName: string,
   value: pulumi.Input<string>,
