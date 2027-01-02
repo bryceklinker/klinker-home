@@ -94,9 +94,7 @@ runs:
     - name: Install Pulumi CLI
       uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
 
-    # Must run before the real pulumi/actions call below, so its config
-    # reads land on the right stack -- config set via the plain CLI
-    # rather than pulumi/actions' own `config-map` YAML input, which
+    # Plain CLI, not pulumi/actions' own `config-map` YAML input, which
     # previously broke on a multiline secret.
     - name: Set Pulumi stack config
       shell: bash
